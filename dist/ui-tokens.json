@@ -1,0 +1,42 @@
+{
+  "version": "0.3",
+  "typography": {
+    "display": "Berkshire Swash",
+    "functional": "DM Sans"
+  },
+  "colors": {
+    "evergreenDeep": "#102827",
+    "evergreenPanel": "#173B36",
+    "cream": "#FFF1D4",
+    "muted": "#B4C6BD",
+    "cranberry": "#B73C31",
+    "hover": "#CB4B3B",
+    "gold": "#E2BD78",
+    "snowBlue": "#8EC9DC",
+    "recruit": "#398866",
+    "upgrade": "#BB9333",
+    "danger": "#AC453A"
+  },
+  "snowTints": [
+    "#FFFFFF",
+    "#F3F9FF",
+    "#F3FFF8",
+    "#F9F4FF",
+    "#FFFBF2"
+  ],
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64
+  ],
+  "radii": {
+    "button": 5,
+    "panel": 8
+  },
+  "touchTarget": 44
+}

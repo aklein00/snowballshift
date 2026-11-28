@@ -126,3 +126,9 @@ A separate concepts.html page presents the generated concept sheet first, follow
 Reference: Project Ocean Character Direction (accepted base update 19 October 2026), its Last Arcade character sheet, and the Last Arcade pitch. Preserve small blank cuboid heads, elongated limbs, rigid construction, flat matte colors and costume-led expression. The current accepted Ocean human base is about seven heads tall; earlier nine-to-ten-head proposals are historical.
 
 Simulation checks for this balance pass: an unattended center squad loses around 27 seconds; a scripted upgrade-seeking player completes 90 seconds and defeats the boss. These are deterministic logic checks, not a substitute for human difficulty and visual testing.
+
+## 13. Splash, lighting and hue direction — v0.3
+
+The home route is now a co-op-focused splash page; play.html retains the solo prototype. Large headings use locally hosted Berkshire Swash; functional controls use DM Sans. The splash labels co-op as planned.
+
+The art workshop includes two generated gameplay lighting targets, Snow Day and Lantern Shift, with practical Three.js recipes and performance constraints. These illustrations are not rendered captures. Five near-white material tints now give the live horde slight neutral, blue, mint, lavender and cream variation, assigned once per spawn. Tint does not indicate enemy strength. See UI_GUIDE.md and ui-tokens.json for the working UI specification.

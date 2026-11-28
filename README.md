@@ -5,3 +5,6 @@ Controls: A/D or arrows, or drag on the scene. Auto-fire. P/Space pauses. Sound 
 
 
 v0.2: dense center hordes, splash-damage snow blasters, no conveyor jams. Art workshop at concepts.html: reference-led generated illustration and nine procedural static model studies with GLB export. Built-in model downloads are also in dist/art/models/.
+
+
+v0.3: index.html is the co-op concept splash; play.html is the solo game. Art workshop includes daylight/evening rendering targets. Five subtle shared snow-tint materials added. Berkshire Swash font and OFL license are bundled locally. UI_GUIDE.md and ui-tokens.json prepare the Figma handoff.
