@@ -1,7 +1,7 @@
 # Snowball Shift
 Hosted on Vercel: https://snowball-shift.vercel.app . Custom domain: https://snowballshift.utilityinfielder.com (Cloudflare DNS setup is documented in DOMAIN_SETUP.md).
 
-Deploy configuration is in vercel.json: static dist output, no install or build command. Vercel project: snowball-shift in aklein00s-projects. This was deployed directly from files; no GitHub repository or automatic Git deployment is configured. The existing Git origin remains the earlier Sites source backup.
+Source repository: https://github.com/aklein00/snowballshift . GitHub is the authoritative source. Deploy configuration is in vercel.json: static dist output, no install or build command. Production hosting uses Vercel in aklein00s-projects, with Cloudflare DNS. Pushes to main deploy production through Vercel's Git integration.
 
 Static Three.js Christmas shooter. Serve `dist/` with any static web server. No build step. All runtime game code is in `dist/game.js`; the complete design is in `dist/GAME_DESIGN.md` and is readable in-game. Three.js 0.170.0 is vendored in `dist/vendor/three.module.js` (MIT; license header retained). Fonts use Google Fonts with local system fallbacks.
 
