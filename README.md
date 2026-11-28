@@ -8,3 +8,5 @@ v0.2: dense center hordes, splash-damage snow blasters, no conveyor jams. Art wo
 
 
 v0.3: index.html is the co-op concept splash; play.html is the solo game. Art workshop includes daylight/evening rendering targets. Five subtle shared snow-tint materials added. Berkshire Swash font and OFL license are bundled locally. UI_GUIDE.md and ui-tokens.json prepare the Figma handoff.
+
+Figma UI guide (aklein personal): https://www.figma.com/design/kOLP2qIklMeP8wI0gQdeuK?node-id=1-91 . See AGENTS.md for the saved default-team preference and DOMAIN_SETUP.md for pending Cloudflare DNS records.

@@ -1,6 +1,6 @@
 # Snowball Shift — UI Guide v0.3
 
-Working guide for the Christmas co-op direction. The playable build is solo; Santa controls and co-op screens below are proposed. Figma destination and Sky Pirates reference alignment are pending the file links.
+Working guide for the Christmas co-op direction. The playable build is solo; Santa controls and co-op screens below are proposed. The editable guide is in aklein personal: https://www.figma.com/design/kOLP2qIklMeP8wI0gQdeuK?node-id=1-91 . Its structure follows Sky Pirates / Approved UI art and typography: editable type specimens, palette, surfaces, controls, navigation, progress, feedback and screen guidance. Snowball Shift substitutes role HUDs and snow rewards for story and currency systems.
 
 ## 01 — Identity and typography
 Berkshire Swash Regular is the Christmas display face: title, splash headline and large section headings only. It is bundled locally under the SIL Open Font License. DM Sans is the functional face for buttons, HUD, help, values and menus. Keep festive lettering out of compact stats.
