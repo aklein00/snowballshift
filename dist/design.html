@@ -1,6 +1,6 @@
 <h1>Snowball Shift</h1>
 <h2>Holiday Havoc — Game Design Document v0.1</h2>
-<p>A cooperative arcade game about saving the holidays with an underqualified friend. The immediate prototype is a single-player Christmas shooter using Three.js, HTML5 and colored 3D primitives. The full game pairs a ground squad leader with Santa in a support tower.</p>
+<p>A “friend slop” cooperative arcade game about saving the holidays with an underqualified friend: easy to pick up, silly under pressure, and built around shared mishaps and laughter. The immediate prototype is a single-player Christmas shooter using Three.js, HTML5 and colored 3D primitives. The full game pairs a ground squad leader with Santa in a support tower.</p>
 <h2>1. The promise</h2>
 <p>Deliver the satisfying game shown in mobile ads: readable lanes, automatic rifles, a visibly growing army, arithmetic gates, escalating crowds and a payoff boss. Use the supplied Total Battle ad as a mechanical and framing reference, not a source of art or branding. This is an original Christmas interpretation, not an exact simulation of unknown mechanics from a still image.</p>
 <p>Three pillars:</p>
@@ -38,22 +38,22 @@
 <li>Hot cocoa: a warm zone that slows melting-prone enemies and shields elves for four seconds.</li>
 <li>Candy-cane magnet: pulls pickups toward a marked lane; repositioning makes coordination matter.</li>
 <li>Emergency elf delivery: parachutes three recruits; foreman must catch the drop.</li>
-<li>Bell slap: knocks back enemies and nudges loose objects. Gentle comic disruption, never permanent griefing.</li>
+<li>Bell pulse: knocks back enemies and nudges loose objects. Gentle comic disruption, never permanent griefing.</li>
 </ul>
 <p>Prototype target: Santa has a meaningful choice at least every 2–3 seconds and no forced idle interval longer than three seconds. Resource starvation must never disable the basic attack. Each role should contribute roughly 40–60% of team value, measured using damage, prevention, collection and repairs rather than kills alone.</p>
 <h3>Controls and camera</h3>
 <p>Local shared-screen co-op first: foreman uses keyboard or gamepad; Santa uses pointer aiming and click/1/2/3 abilities. Pause menus allow remapping. Remote co-op later uses one camera per player, host-authoritative collisions and predicted movement. Do not promise networked play until latency and reconnect behavior are tested.</p>
 <p>Solo mode ultimately replaces Santa with an assist routine, with optional direct hotkeys for spells. No essential two-person task should block solo completion.</p>
-<h2>5. Funny friction: the friend-slap layer</h2>
+<h2>5. Funny friction: the friend slop layer</h2>
 <p>These events are proposed beyond the current instant repair. The joke is the disruption and teamwork, not deliberately bad controls.</p>
 <table>
 <tr><td>Mishap</td><td>Warning</td><td>Player response</td><td>Recovery and limit</td></tr>
-<tr><td>Conveyor union break</td><td>Amber beacon, 2-second countdown</td><td>Foreman slaps a switch; Santa clears the frozen cog</td><td>Auto-resumes after 8 seconds; 25-second cooldown</td></tr>
+<tr><td>Conveyor union break</td><td>Amber beacon, 2-second countdown</td><td>Foreman presses a switch; Santa clears the frozen cog</td><td>Auto-resumes after 8 seconds; 25-second cooldown</td></tr>
 <tr><td>Misaddressed gift</td><td>Landing marker follows the wrong lane</td><td>Santa retargets once; foreman catches the new drop</td><td>Missed gift rolls back into play</td></tr>
 <tr><td>Festive overtime</td><td>Obviously crossed-out “99% fail” banner</td><td>Both hit a giant cancel button</td><td>Optional score bonus, never pay-to-skip</td></tr>
 <tr><td>Frozen rifle</td><td>Barrel visibly turns blue</td><td>Santa sends cocoa or foreman uses warming lane</td><td>Basic backup shots remain available</td></tr>
 <tr><td>Naughty-or-nice gate</td><td>Preview rotates between two visible rewards</td><td>Santa locks the choice; foreman commits</td><td>No hidden arithmetic or reversal after crossing</td></tr>
-<tr><td>Gift wrap malfunction</td><td>Ribbon trails around a player</td><td>Partner bell-slaps the ribbon loose</td><td>Brief slowdown capped at 2 seconds</td></tr>
+<tr><td>Gift wrap malfunction</td><td>Ribbon trails around a player</td><td>Partner uses a bell pulse to shake the ribbon loose</td><td>Brief slowdown capped at 2 seconds</td></tr>
 </table>
 <p>Never stack more than two disruptions. After a team loses a heart, provide a grace window and a recovery pickup. Allow a low-chaos mode that reduces interruptions. Friendly pushes cannot knock players off the map, consume purchased resources or permanently delete progression. Make all friendly disruption opt-in for online matchmaking.</p>
 <h2>6. Gates, weapons and pacing</h2>
@@ -87,4 +87,4 @@
 <p>6. Holiday expansion and optional online co-op only after the core loop succeeds.</p>
 <p>Verification checklist: movement clamps to bridge; pause freezes simulation; repair resumes gates; upgrades affect firing; crates unlock at zero health; boss can be killed; enemies damage the workshop; loss and win paths restart cleanly; document opens and closes without losing a run; storage restrictions do not prevent play. Test 90-second completion with varied gate routes, low frame rates, touch cancellation and rapid restart. Do not mistake source checks for completed browser playtesting.</p>
 <h2>11. Open design questions</h2>
-<p>Does steering one squad feel better than choosing discrete lanes? Should repair require a short hold or one satisfying slap? Does Santa prefer direct aiming or placing persistent defenses? How much friendly disruption remains funny on a fifth run? Resolve these through the local co-op slice, before investing in online infrastructure or finished art.</p>
+<p>Does steering one squad feel better than choosing discrete lanes? Should repair require a short hold or one satisfying button press? Does Santa prefer direct aiming or placing persistent defenses? How much friendly disruption remains funny on a fifth run? Resolve these through the local co-op slice, before investing in online infrastructure or finished art.</p>

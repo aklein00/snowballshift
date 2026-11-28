@@ -1,7 +1,7 @@
 # Snowball Shift
 ## Holiday Havoc — Game Design Document v0.1
 
-A cooperative arcade game about saving the holidays with an underqualified friend. The immediate prototype is a single-player Christmas shooter using Three.js, HTML5 and colored 3D primitives. The full game pairs a ground squad leader with Santa in a support tower.
+A “friend slop” cooperative arcade game about saving the holidays with an underqualified friend: easy to pick up, silly under pressure, and built around shared mishaps and laughter. The immediate prototype is a single-player Christmas shooter using Three.js, HTML5 and colored 3D primitives. The full game pairs a ground squad leader with Santa in a support tower.
 
 ## 1. The promise
 Deliver the satisfying game shown in mobile ads: readable lanes, automatic rifles, a visibly growing army, arithmetic gates, escalating crowds and a payoff boss. Use the supplied Total Battle ad as a mechanical and framing reference, not a source of art or branding. This is an original Christmas interpretation, not an exact simulation of unknown mechanics from a still image.
@@ -51,7 +51,7 @@ Initial tool kit:
 - Hot cocoa: a warm zone that slows melting-prone enemies and shields elves for four seconds.
 - Candy-cane magnet: pulls pickups toward a marked lane; repositioning makes coordination matter.
 - Emergency elf delivery: parachutes three recruits; foreman must catch the drop.
-- Bell slap: knocks back enemies and nudges loose objects. Gentle comic disruption, never permanent griefing.
+- Bell pulse: knocks back enemies and nudges loose objects. Gentle comic disruption, never permanent griefing.
 
 Prototype target: Santa has a meaningful choice at least every 2–3 seconds and no forced idle interval longer than three seconds. Resource starvation must never disable the basic attack. Each role should contribute roughly 40–60% of team value, measured using damage, prevention, collection and repairs rather than kills alone.
 
@@ -60,17 +60,17 @@ Local shared-screen co-op first: foreman uses keyboard or gamepad; Santa uses po
 
 Solo mode ultimately replaces Santa with an assist routine, with optional direct hotkeys for spells. No essential two-person task should block solo completion.
 
-## 5. Funny friction: the friend-slap layer
+## 5. Funny friction: the friend slop layer
 These events are proposed beyond the current instant repair. The joke is the disruption and teamwork, not deliberately bad controls.
 
 | Mishap | Warning | Player response | Recovery and limit |
 | --- | --- | --- | --- |
-| Conveyor union break | Amber beacon, 2-second countdown | Foreman slaps a switch; Santa clears the frozen cog | Auto-resumes after 8 seconds; 25-second cooldown |
+| Conveyor union break | Amber beacon, 2-second countdown | Foreman presses a switch; Santa clears the frozen cog | Auto-resumes after 8 seconds; 25-second cooldown |
 | Misaddressed gift | Landing marker follows the wrong lane | Santa retargets once; foreman catches the new drop | Missed gift rolls back into play |
 | Festive overtime | Obviously crossed-out “99% fail” banner | Both hit a giant cancel button | Optional score bonus, never pay-to-skip |
 | Frozen rifle | Barrel visibly turns blue | Santa sends cocoa or foreman uses warming lane | Basic backup shots remain available |
 | Naughty-or-nice gate | Preview rotates between two visible rewards | Santa locks the choice; foreman commits | No hidden arithmetic or reversal after crossing |
-| Gift wrap malfunction | Ribbon trails around a player | Partner bell-slaps the ribbon loose | Brief slowdown capped at 2 seconds |
+| Gift wrap malfunction | Ribbon trails around a player | Partner uses a bell pulse to shake the ribbon loose | Brief slowdown capped at 2 seconds |
 
 Never stack more than two disruptions. After a team loses a heart, provide a grace window and a recovery pickup. Allow a low-chaos mode that reduces interruptions. Friendly pushes cannot knock players off the map, consume purchased resources or permanently delete progression. Make all friendly disruption opt-in for online matchmaking.
 
@@ -117,4 +117,4 @@ Next refactor: extract deterministic simulation from rendering, seeded wave sche
 Verification checklist: movement clamps to bridge; pause freezes simulation; repair resumes gates; upgrades affect firing; crates unlock at zero health; boss can be killed; enemies damage the workshop; loss and win paths restart cleanly; document opens and closes without losing a run; storage restrictions do not prevent play. Test 90-second completion with varied gate routes, low frame rates, touch cancellation and rapid restart. Do not mistake source checks for completed browser playtesting.
 
 ## 11. Open design questions
-Does steering one squad feel better than choosing discrete lanes? Should repair require a short hold or one satisfying slap? Does Santa prefer direct aiming or placing persistent defenses? How much friendly disruption remains funny on a fifth run? Resolve these through the local co-op slice, before investing in online infrastructure or finished art.
+Does steering one squad feel better than choosing discrete lanes? Should repair require a short hold or one satisfying button press? Does Santa prefer direct aiming or placing persistent defenses? How much friendly disruption remains funny on a fifth run? Resolve these through the local co-op slice, before investing in online infrastructure or finished art.
