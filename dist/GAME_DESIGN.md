@@ -1,5 +1,5 @@
-# Snowball Shift
-## Holiday Havoc — Game Design Document v0.2
+# Snowy Shift
+## Holiday Havoc — Game Design Document v0.4
 
 A “friend slop” cooperative arcade game about saving the holidays with an underqualified friend: easy to pick up, silly under pressure, and built around shared mishaps and laughter. The immediate prototype is a single-player Christmas shooter using Three.js, HTML5 and colored 3D primitives. The full game pairs a ground squad leader with Santa in a support tower.
 
@@ -16,15 +16,15 @@ Audience: friends who enjoy chaotic cooperative party games and people who wish 
 ## 2. Implemented single-player slice
 Browser-based, no account system or backend. Three.js renders boxes, spheres, cones and text panels. No React is necessary for this small game; DOM controls surround a realtime canvas.
 
-A run lasts 90 seconds. Elves fire automatically toward approaching snow monsters. Move horizontally with A/D, arrow keys or pointer dragging. Snow blasters launch white snowballs every 0.38 seconds, aim toward the front of the center horde, and deal snow-power-plus-one splash damage within a radius of 0.7 + 0.12 × snow power. Cross green gates to recruit three elves and gold gates to raise snow blaster damage by one. Red crates require 12 damage to open into a snow blaster upgrade; hitting an unopened crate costs two elves. Choose between parallel rewards by steering. Cap squad size at 25 and snow blaster power at 8.
+A shift lasts 90 seconds. Start with five elves and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to recruit three elves, up to 25. Aim down the right lane to count down a gold target. Breaking it immediately upgrades every blaster, up to level eight. Each upgrade increases damage, splash radius, reach and fire rate. Return to the middle to clear the front ranks. The crew fires straight down the side lanes, so chasing a reward gives the horde time to advance.
 
-Start with five elves, snow power one and 100 workshop integrity. Every small enemy reaching the workshop costs 4 integrity; a boss breach costs 35. Zero integrity ends the shift. Seventy-two enemies are already approaching at the start. Then six, seven, and eight-column formations bring 48, 56, and 64 enemies every 2.6, 2.0, and 1.6 seconds respectively. All formations advance down the middle, keeping the side upgrade lanes readable. At 70 seconds the Snowboss enters. Win by surviving the 90 seconds and melting the boss before the shift ends.
+The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy-two snow imps approach in the opening formation. Reinforcements march down the middle in groups of 42, 70 and 104 as the waves progress. Each breach costs three workshop integrity, or 35 for the Snowboss. The boss arrives at 70 seconds. Defeat it and keep the workshop standing to win.
 
 | Segment | Time | Pressure |
 | --- | --- | --- |
-| Snow Day | 0–30 s | Dense six-column packs; recruit and upgrade immediately |
+| Lantern Shift | 0–30 s | Dense six-column packs; recruit and upgrade immediately |
 | Flurry Fury | 30–60 s | Seven-column formations, tougher enemies, faster reinforcements |
-| The Big Freeze | 60–90 s | Eight-column flood and a 650-health Snowboss |
+| The Big Freeze | 60–90 s | Eight-column flood and a 540-health Snowboss |
 
 Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.
 
@@ -131,4 +131,4 @@ Simulation checks for this balance pass: an unattended center squad loses around
 
 The home route is now a co-op-focused splash page; play.html retains the solo prototype. Large headings use locally hosted Berkshire Swash; functional controls use DM Sans. The splash labels co-op as planned.
 
-The art workshop includes two generated gameplay lighting targets, Snow Day and Lantern Shift, with practical Three.js recipes and performance constraints. These illustrations are not rendered captures. Five near-white material tints now give the live horde slight neutral, blue, mint, lavender and cream variation, assigned once per spawn. Tint does not indicate enemy strength. See UI_GUIDE.md and ui-tokens.json for the working UI specification.
+The art workshop includes two generated gameplay lighting targets, Lantern Shift and Lantern Shift, with practical Three.js recipes and performance constraints. These illustrations are not rendered captures. Five near-white material tints now give the live horde slight neutral, blue, mint, lavender and cream variation, assigned once per spawn. Tint does not indicate enemy strength. See UI_GUIDE.md and ui-tokens.json for the working UI specification.

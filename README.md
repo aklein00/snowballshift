@@ -1,4 +1,4 @@
-# Snowball Shift
+# Snowy Shift
 Hosted on Vercel: https://snowball-shift.vercel.app . Custom domain: https://snowballshift.utilityinfielder.com (Cloudflare DNS setup is documented in DOMAIN_SETUP.md).
 
 Source repository: https://github.com/aklein00/snowballshift . GitHub is the authoritative source. Deploy configuration is in vercel.json: static dist output, no install or build command. Production hosting uses the existing snowball-shift Vercel project in aklein00s-projects, with Cloudflare DNS. The GitHub upload is complete; connecting this repository under Vercel → snowball-shift → Settings → Git is pending. Once connected, main should be the production branch.

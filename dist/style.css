@@ -4,3 +4,5 @@
 .concept-link{color:inherit;font-size:12px;font-weight:700;text-decoration:none}.coming .concept-link{font-size:11px}#stage .wave{font-size:8px}.hud>div:last-child strong{font-size:22px}@media(max-width:700px){nav{gap:12px}.concept-link{font-size:10px}.brand{font-size:12px}}
 
 @font-face{font-family:"Berkshire Swash";src:url("fonts/BerkshireSwash-Regular.ttf") format("truetype");font-display:swap;font-weight:400;font-style:normal}h1,#overlay h2,.art-page h1{font-family:"Berkshire Swash",Georgia,serif!important;font-weight:400;letter-spacing:-1px!important}
+
+#stage .wave{color:#fff5d6;text-shadow:0 1px 3px #101d33;font-weight:700}
