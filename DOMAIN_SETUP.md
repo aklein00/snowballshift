@@ -1,17 +1,29 @@
-# Snowball Shift custom domain
+# Snowball Shift — Vercel custom domain
 
-Attached to the existing private Sites project on November 28, 2026. DNS validation and TLS certificate issuance are pending.
+Updated November 28, 2026. Vercel is the requested hosting target. The previous Sites DNS instructions are superseded.
 
-In Cloudflare → utilityinfielder.com → DNS, add:
+## Completed
 
-| Type | Name | Value |
-|---|---|---|
-| CNAME | snowballshift | custom-domains.chatgpt.site |
-| TXT | _openai-site-verification.snowballshift | openai-site-verification=G471xce3goLCjEMA0HrkP_zhh06zD9SfPCoWHZk3Ht0 |
-| TXT | _cf-custom-hostname.snowballshift | 0dc447e7-ac6c-4c86-bf3a-7d575ce3a42d |
+- Created/selected Vercel project `snowball-shift` (`prj_VOvIXRbAQiR6LQbv62iPFDLZjAwh`).
+- Team: `aklein00s-projects` (`team_WyrF2cQNmodT8XmJufbt5ApA`).
+- Attached `snowballshift.utilityinfielder.com` to this project.
+- Vercel reports domain ownership `verified: true`; no additional ownership TXT challenge is required.
 
-Use DNS only (gray cloud) for the CNAME and Auto TTL. No new Cloudflare account, nameserver changes, or Vercel project is needed. Cloudflare already manages this domain's DNS; Sites hosts the game. No available connector could write the Cloudflare records.
+## Required Cloudflare DNS action
 
-The Site remains private and requires ChatGPT sign-in. Attaching this hostname does not change its audience.
+In the existing Cloudflare account, open **utilityinfielder.com → DNS → Records** and add:
 
-After the records are added, refresh Sites custom-domain status for appgdom_6b0b3598b40c81918b94f51db31ad9d4 in project appgprj_6b0b2823cf248191844ee965d6229c63. The working fallback is https://snowball-shift-christmas.aklein00.chatgpt.site.
+| Type | Name | Target | Proxy status | TTL |
+|---|---|---|---|---|
+| CNAME | `snowballshift` | `e73d7f60a78735eb.vercel-dns-017.com` | DNS only (gray cloud) | Auto |
+
+This is the rank-1 CNAME returned by Vercel for this project/domain. Do not use the old `custom-domains.chatgpt.site` target. If a `snowballshift` CNAME was added using the earlier instructions, replace its target with the Vercel target above; do not create a second CNAME with the same name. No A record is needed for this subdomain. The earlier `_openai-site-verification.snowballshift` and `_cf-custom-hostname.snowballshift` TXT values are not required for Vercel.
+
+Cloudflare already hosts the authoritative DNS zone (`mario.ns.cloudflare.com`, `carlane.ns.cloudflare.com`). No new Cloudflare account, registrar transfer, or nameserver change is required. No available connector could write Cloudflare DNS records.
+
+## Current verification state
+
+- Public DNS for `snowballshift.utilityinfielder.com` returned NXDOMAIN before the Vercel attachment: no CNAME or A record exists yet.
+- Vercel reports `verified: true` for ownership but `misconfigured: true` for routing, with empty `cnames` and `aValues`.
+- The custom URL is not live until the DNS record propagates and HTTPS provisioning completes. Check Vercel → snowball-shift → Settings → Domains after adding the record.
+- The prior Sites deployment has not been deleted. It is not the intended target for this custom domain.
