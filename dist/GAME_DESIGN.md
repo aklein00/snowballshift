@@ -1,34 +1,34 @@
 # Snowball Shift
-## Holiday Havoc — Game Design Document v0.1
+## Holiday Havoc — Game Design Document v0.2
 
 A “friend slop” cooperative arcade game about saving the holidays with an underqualified friend: easy to pick up, silly under pressure, and built around shared mishaps and laughter. The immediate prototype is a single-player Christmas shooter using Three.js, HTML5 and colored 3D primitives. The full game pairs a ground squad leader with Santa in a support tower.
 
 ## 1. The promise
-Deliver the satisfying game shown in mobile ads: readable lanes, automatic rifles, a visibly growing army, arithmetic gates, escalating crowds and a payoff boss. Use the supplied Total Battle ad as a mechanical and framing reference, not a source of art or branding. This is an original Christmas interpretation, not an exact simulation of unknown mechanics from a still image.
+Deliver the satisfying game shown in mobile ads: readable lanes, automatic snow blasters, a visibly growing army, arithmetic gates, escalating crowds and a payoff boss. Use the supplied Total Battle ad as a mechanical and framing reference, not a source of art or branding. This is an original Christmas interpretation, not an exact simulation of unknown mechanics from a still image.
 
 Three pillars:
-- Every choice pays off visibly within seconds. A +3 gate adds three elves; rifle upgrades affect the entire squad.
+- Every choice pays off visibly within seconds. A +3 gate adds three elves; snow blaster upgrades affect the entire squad.
 - Both players stay busy and powerful. Support is a full action role, not someone waiting for cooldowns.
 - Frustration creates funny recoverable situations. Players blame the conveyor, laugh, improvise, then recover. No purchase fixes the problem.
 
-Audience: friends who enjoy chaotic cooperative party games and people who wish mobile-ad gameplay were real. Tone: cheerful workplace disaster. Stylized toy rifles and snow puffs, no gore.
+Audience: friends who enjoy chaotic cooperative party games and people who wish mobile-ad gameplay were real. Tone: cheerful workplace disaster. Stylized toy snow blasters and snow puffs, no gore.
 
 ## 2. Implemented single-player slice
 Browser-based, no account system or backend. Three.js renders boxes, spheres, cones and text panels. No React is necessary for this small game; DOM controls surround a realtime canvas.
 
-A run lasts 90 seconds. Elves fire automatically toward approaching snow monsters. Move horizontally with A/D, arrow keys or pointer dragging. Cross green gates to recruit three elves and gold gates to raise rifle damage by one. Red crates require 12 damage to open into a rifle upgrade; hitting an unopened crate costs two elves. Choose between parallel rewards by steering. Cap squad size at 25 and rifle power at 8.
+A run lasts 90 seconds. Elves fire automatically toward approaching snow monsters. Move horizontally with A/D, arrow keys or pointer dragging. Snow blasters launch white snowballs every 0.38 seconds, aim toward the front of the center horde, and deal snow-power-plus-one splash damage within a radius of 0.7 + 0.12 × snow power. Cross green gates to recruit three elves and gold gates to raise snow blaster damage by one. Red crates require 12 damage to open into a snow blaster upgrade; hitting an unopened crate costs two elves. Choose between parallel rewards by steering. Cap squad size at 25 and snow blaster power at 8.
 
-Start with five elves, rifle power one and three workshop hearts. Every enemy reaching the workshop costs one heart and two elves, with at least one elf retained. Losing all hearts ends the shift. At 70 seconds the Snowboss enters. Win by surviving the 90 seconds and melting the boss before the shift ends.
+Start with five elves, snow power one and 100 workshop integrity. Every small enemy reaching the workshop costs 4 integrity; a boss breach costs 35. Zero integrity ends the shift. Seventy-two enemies are already approaching at the start. Then six, seven, and eight-column formations bring 48, 56, and 64 enemies every 2.6, 2.0, and 1.6 seconds respectively. All formations advance down the middle, keeping the side upgrade lanes readable. At 70 seconds the Snowboss enters. Win by surviving the 90 seconds and melting the boss before the shift ends.
 
 | Segment | Time | Pressure |
 | --- | --- | --- |
-| Snow Day | 0–30 s | Small packs; learn recruitment and upgrades |
-| Flurry Fury | 30–60 s | Larger packs, tougher enemies, more decisions |
-| The Big Freeze | 60–90 s | Dense packs followed by the Snowboss |
+| Snow Day | 0–30 s | Dense six-column packs; recruit and upgrade immediately |
+| Flurry Fury | 30–60 s | Seven-column formations, tougher enemies, faster reinforcements |
+| The Big Freeze | 60–90 s | Eight-column flood and a 650-health Snowboss |
 
-Conveyor jams trigger at 24 and 53 seconds. They stop gates and belt movement, while enemies and firing continue. Click the repair prompt or press E to restore it instantly. This tests divided attention before cooperative repairs are built. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.
+Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.
 
-Score = 10 × melted enemies + 5 × surviving elves + 20 × rifle power + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.
+Score = 10 × melted enemies + 5 × surviving elves + 20 × snow blaster power + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.
 
 Prototype boundaries: one Christmas bridge, one standard enemy and one boss, three time-based waves, no multiplayer, no Santa abilities, no holiday selector, no progression economy. The tower is scenery. The prototype tests the ad loop, not every proposed system below. Balance values are provisional and need hands-on playtesting.
 
@@ -61,23 +61,23 @@ Local shared-screen co-op first: foreman uses keyboard or gamepad; Santa uses po
 Solo mode ultimately replaces Santa with an assist routine, with optional direct hotkeys for spells. No essential two-person task should block solo completion.
 
 ## 5. Funny friction: the friend slop layer
-These events are proposed beyond the current instant repair. The joke is the disruption and teamwork, not deliberately bad controls.
+These events are deferred proposals; the current build has no conveyor jams or repair interruptions. The joke is the disruption and teamwork, not deliberately bad controls.
 
 | Mishap | Warning | Player response | Recovery and limit |
 | --- | --- | --- | --- |
 | Conveyor union break | Amber beacon, 2-second countdown | Foreman presses a switch; Santa clears the frozen cog | Auto-resumes after 8 seconds; 25-second cooldown |
 | Misaddressed gift | Landing marker follows the wrong lane | Santa retargets once; foreman catches the new drop | Missed gift rolls back into play |
 | Festive overtime | Obviously crossed-out “99% fail” banner | Both hit a giant cancel button | Optional score bonus, never pay-to-skip |
-| Frozen rifle | Barrel visibly turns blue | Santa sends cocoa or foreman uses warming lane | Basic backup shots remain available |
+| Frozen snow blaster | Barrel visibly turns blue | Santa sends cocoa or foreman uses warming lane | Basic backup shots remain available |
 | Naughty-or-nice gate | Preview rotates between two visible rewards | Santa locks the choice; foreman commits | No hidden arithmetic or reversal after crossing |
 | Gift wrap malfunction | Ribbon trails around a player | Partner uses a bell pulse to shake the ribbon loose | Brief slowdown capped at 2 seconds |
 
-Never stack more than two disruptions. After a team loses a heart, provide a grace window and a recovery pickup. Allow a low-chaos mode that reduces interruptions. Friendly pushes cannot knock players off the map, consume purchased resources or permanently delete progression. Make all friendly disruption opt-in for online matchmaking.
+Never stack more than two disruptions. After the workshop takes damage, provide a grace window and a recovery pickup. Allow a low-chaos mode that reduces interruptions. Friendly pushes cannot knock players off the map, consume purchased resources or permanently delete progression. Make all friendly disruption opt-in for online matchmaking.
 
 ## 6. Gates, weapons and pacing
 Proposed gate vocabulary stays compact: +N recruits, +N damage, ×2 temporary fire rate, repair/shield. Show both the arithmetic and the affected stat. Favor useful alternatives over one obviously correct gate. Avoid negative gates until players have learned the rules and can reliably dodge them.
 
-Weapon progression: toy rifle → candy-cane repeater → ornament scattershot → star launcher. Every change alters silhouettes, shot pattern and sound. Prefer distinct tradeoffs to escalating numbers alone. Reserve dense crowds for moments when the player has earned crowd-clearing tools.
+Weapon progression: snowball popper → frost repeater → snow scattershot → avalanche cannon. Every change alters silhouettes, shot pattern and sound. Prefer distinct tradeoffs to escalating numbers alone. Reserve dense crowds for moments when the player has earned crowd-clearing tools.
 
 Christmas enemies: snow nibblers (basic), shielded snowmen (flank or Santa bomb), gift thieves (priority resource target), rolling snowballs (telegraphed lane pressure). The Abominable Snowboss freezes conveyors, exposes a glowing core and throws clearly marked snowballs. Cooperative version: Santa melts armor while elves hit the core; swap duties midway so neither role becomes passive.
 
@@ -97,7 +97,7 @@ Each episode has a short campaign and a repeatable challenge shift. Cosmetics re
 ## 8. Presentation and accessibility
 Use red, evergreen, cream, icy blue and gold. Keep good elves and enemy snow creatures distinct through silhouette as well as color. The bridge recedes toward the horizon with clear side upgrade lanes, approaching enemy crowds, visible projectiles and a readable foreground squad.
 
-Primitives are intentional: cones for hats and trees, spheres for snow creatures, boxes for bodies, rifles, gifts and conveyor parts. Preserve this readable silhouette language if art is upgraded later.
+Primitives are intentional: cones for hats and trees, spheres for snow creatures, boxes for bodies, snow blasters, gifts and conveyor parts. Preserve this readable silhouette language if art is upgraded later.
 
 Full release targets: remappable controls, large UI, reduced motion, separate music/effects levels, non-color gate labels, pause anywhere in local play and adjustable game speed for solo accessibility. Current slice supports keyboard/pointer, labeled controls, silent-by-default audio and pause; it is not a screen-reader-accessible action game.
 
@@ -107,14 +107,22 @@ Current: static HTML/CSS, ES modules, vendored Three.js, WebGL renderer, delta-t
 Next refactor: extract deterministic simulation from rendering, seeded wave schedules, data-driven holiday configuration, input actions independent of devices, pooled projectiles and instanced crowds. Separate simulation state from UI so local co-op and automated balance runs are possible. Target 60 fps desktop / 30 fps mid-range mobile, with reduced particle/shadow quality options. Pause automatically when the window loses focus. Remote multiplayer is a later architecture milestone, not a checkbox on the static prototype.
 
 ## 10. Milestones and playtest gates
-1. Ad-loop slice (current): movement, auto-fire, recruiting, upgrades, snow enemies, repair interruption, boss, win/loss/restart and score.
+1. Ad-loop slice (current): movement, auto-fire, recruiting, upgrades, snow enemies, continuous conveyors, boss, win/loss/restart and score.
 2. Balance pass: watch five first-time players. Target 80% understanding movement/gates within 20 seconds; 40–60% first-run success; no unexplained deaths. Check touch input and narrow screens.
 3. Local co-op: playable Santa with basic attack, gift bomb and cocoa; shared resource delivery; role swap. Both players rate agency at least 4/5 and no one waits for the other for extended periods.
 4. Comic systems: add two recoverable mishaps; players should laugh more often than feel cheated. Remove events that repeatedly cause blame without a useful response.
 5. Christmas vertical slice: enemy variety, a cooperative boss, 5–7 minute pacing and accessibility options.
 6. Holiday expansion and optional online co-op only after the core loop succeeds.
 
-Verification checklist: movement clamps to bridge; pause freezes simulation; repair resumes gates; upgrades affect firing; crates unlock at zero health; boss can be killed; enemies damage the workshop; loss and win paths restart cleanly; document opens and closes without losing a run; storage restrictions do not prevent play. Test 90-second completion with varied gate routes, low frame rates, touch cancellation and rapid restart. Do not mistake source checks for completed browser playtesting.
+Verification checklist: movement clamps to bridge; pause freezes simulation; conveyors never jam; upgrades affect firing; crates unlock at zero health; boss can be killed; enemies damage the workshop; loss and win paths restart cleanly; document opens and closes without losing a run; storage restrictions do not prevent play. Test 90-second completion with varied gate routes, low frame rates, touch cancellation and rapid restart. Do not mistake source checks for completed browser playtesting.
 
 ## 11. Open design questions
 Does steering one squad feel better than choosing discrete lanes? Should repair require a short hold or one satisfying button press? Does Santa prefer direct aiming or placing persistent defenses? How much friendly disruption remains funny on a fifth run? Resolve these through the local co-op slice, before investing in online infrastructure or finished art.
+
+## 12. Art workshop — v0.2
+
+A separate concepts.html page presents the generated concept sheet first, followed by nine rotatable procedural 3D studies: foreman, loader, Santa, snow imp, shield brute, Snowboss, bridge, tower and workshop. All studies export as static GLB with materials. They are not yet the live game assets or animation-ready rigs.
+
+Reference: Project Ocean Character Direction (accepted base update 19 October 2026), its Last Arcade character sheet, and the Last Arcade pitch. Preserve small blank cuboid heads, elongated limbs, rigid construction, flat matte colors and costume-led expression. The current accepted Ocean human base is about seven heads tall; earlier nine-to-ten-head proposals are historical.
+
+Simulation checks for this balance pass: an unattended center squad loses around 27 seconds; a scripted upgrade-seeking player completes 90 seconds and defeats the boss. These are deterministic logic checks, not a substitute for human difficulty and visual testing.
