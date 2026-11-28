@@ -26,4 +26,12 @@ Cloudflare already hosts the authoritative DNS zone (`mario.ns.cloudflare.com`, 
 - Public DNS for `snowballshift.utilityinfielder.com` returned NXDOMAIN before the Vercel attachment: no CNAME or A record exists yet.
 - Vercel reports `verified: true` for ownership but `misconfigured: true` for routing, with empty `cnames` and `aValues`.
 - The custom URL is not live until the DNS record propagates and HTTPS provisioning completes. Check Vercel → snowball-shift → Settings → Domains after adding the record.
-- The prior Sites deployment has not been deleted. It is not the intended target for this custom domain.
+- The pending custom-domain assignment on ChatGPT Sites has been removed. GitHub is the authoritative source and Vercel is the intended hosting target.
+
+## Source and automatic deployment
+
+- Repository: https://github.com/aklein00/snowballshift (main).
+- Local origin points only to this GitHub repository; the complete source and development history have been pushed.
+- Removed .openai/hosting.json to prevent accidental Sites deployments.
+- Existing Vercel project: snowball-shift. Its Git connection is still pending. Open Vercel → snowball-shift → Settings → Git and connect aklein00/snowballshift, with main as the production branch.
+- The Vercel connector cannot reconnect an existing unlinked project, and no Vercel CLI credentials are configured. The dashboard connection page currently requires sign-in. No replacement Vercel project was created.
