@@ -24,9 +24,10 @@ export function bake(group) {
 
 const paint = new T.MeshStandardMaterial({vertexColors:true, roughness:1});
 const models = new Map();
-export function actor(kind) {
-  if (!models.has(kind)) models.set(kind, bake(buildModel(kind)));
-  return new T.Mesh(models.get(kind), paint);
+export function actor(kind,tier=1) {
+  const key=kind+tier;
+  if (!models.has(key)) models.set(key, bake(buildModel(kind,tier)));
+  return new T.Mesh(models.get(key), paint);
 }
 
 export function lanternBridge(scene, renderer) {
@@ -94,12 +95,12 @@ export function lanternBridge(scene, renderer) {
     block(i*5,h/2-5,-76,7,h,9,0x70809c);
     for(let tier=0;tier<4;tier++) block(i*5,h-4+tier*1.15,-76,7.4-tier*1.55,1.2,9.2-tier*1.5,tier>1?0xc8dbec:0x7d8cad);
   }
-  place('tower',11,0,-17,2.25,-.2); place('santa',10,6.2,-13.9,1.15);
+  place('tower',9.9,0,-18,1.92,-.37); place('santa',8.3,7.68,-16.2,.92);
   place('workshop',-10,0,-39,1.85,.28);
   const terrain=new T.Mesh(bake(scenery),paint);
   terrain.receiveShadow=true; terrain.castShadow=true; scene.add(terrain);
   const windowLight=new T.MeshBasicMaterial({color:0xffbd62});
-  for(const [x,y,z,w,h] of [[11.1,7.87,-14.5,1.8,1.2],[-12.1,3.52,-36.1,1.1,1.2],[-7.7,3.52,-37.6,1.1,1.2]]) {
+  for(const [x,y,z,w,h] of [[-12.1,3.52,-36.1,1.1,1.2],[-7.7,3.52,-37.6,1.1,1.2]]) {
     const pane=new T.Mesh(box,windowLight);
     pane.position.set(x,y,z);pane.scale.set(w,h,.1);scene.add(pane);
   }

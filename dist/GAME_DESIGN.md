@@ -7,7 +7,7 @@ A “friend slop” cooperative arcade game about saving the holidays with an un
 Deliver the satisfying game shown in mobile ads: readable lanes, automatic snow blasters, a visibly growing army, arithmetic gates, escalating crowds and a payoff boss. Use the supplied Total Battle ad as a mechanical and framing reference, not a source of art or branding. This is an original Christmas interpretation, not an exact simulation of unknown mechanics from a still image.
 
 Three pillars:
-- Every choice pays off visibly within seconds. A +3 gate adds three elves; snow blaster upgrades affect the entire squad.
+- Every choice pays off visibly within seconds. A +1 gate adds one shooter; snow blaster upgrades affect the entire squad.
 - Both players stay busy and powerful. Support is a full action role, not someone waiting for cooldowns.
 - Frustration creates funny recoverable situations. Players blame the conveyor, laugh, improvise, then recover. No purchase fixes the problem.
 
@@ -16,15 +16,15 @@ Audience: friends who enjoy chaotic cooperative party games and people who wish 
 ## 2. Implemented single-player slice
 Browser-based, no account system or backend. Three.js renders boxes, spheres, cones and text panels. No React is necessary for this small game; DOM controls surround a realtime canvas.
 
-A shift lasts 90 seconds. Start with five elves and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to recruit three elves, up to 25. Aim down the right lane to count down a gold target. Breaking it immediately upgrades every blaster, up to level eight. Each upgrade increases damage, splash radius, reach and fire rate. Return to the middle to clear the front ranks. The crew fires straight down the side lanes, so chasing a reward gives the horde time to advance.
+A shift lasts 90 seconds. Start with one defender and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to add one shooter, up to 25. Aim down the right lane to count down a gold target. Breaking it immediately upgrades every blaster, up to level eight. Each illustrated weapon card shows the remaining damage needed to unlock the upgrade. Return to the middle to clear the front ranks. The crew fires straight down the side lanes, so chasing a reward gives the horde time to advance.
 
-The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy-two snow imps approach in the opening formation. Reinforcements march down the middle in groups of 42, 70 and 104 as the waves progress. Each breach costs three workshop integrity, or 35 for the Snowboss. The boss arrives at 70 seconds. Defeat it and keep the workshop standing to win.
+The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy snow imps approach in the opening formation. Reinforcements march down the middle in single ranks of five, six and seven as the waves progress. Each breach costs three workshop integrity, or 35 for the Snowboss. The boss arrives at 70 seconds. Defeat it and keep the workshop standing to win.
 
 | Segment | Time | Pressure |
 | --- | --- | --- |
 | Lantern Shift | 0–30 s | Dense six-column packs; recruit and upgrade immediately |
 | Flurry Fury | 30–60 s | Seven-column formations, tougher enemies, faster reinforcements |
-| The Big Freeze | 60–90 s | Eight-column flood and a 540-health Snowboss |
+| The Big Freeze | 60–90 s | Eight-column flood and a 680-health Snowboss |
 
 Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.
 

@@ -5,20 +5,20 @@
 <p>Deliver the satisfying game shown in mobile ads: readable lanes, automatic snow blasters, a visibly growing army, arithmetic gates, escalating crowds and a payoff boss. Use the supplied Total Battle ad as a mechanical and framing reference, not a source of art or branding. This is an original Christmas interpretation, not an exact simulation of unknown mechanics from a still image.</p>
 <p>Three pillars:</p>
 <ul>
-<li>Every choice pays off visibly within seconds. A +3 gate adds three elves; snow blaster upgrades affect the entire squad.</li>
+<li>Every choice pays off visibly within seconds. A +1 gate adds one shooter; snow blaster upgrades affect the entire squad.</li>
 <li>Both players stay busy and powerful. Support is a full action role, not someone waiting for cooldowns.</li>
 <li>Frustration creates funny recoverable situations. Players blame the conveyor, laugh, improvise, then recover. No purchase fixes the problem.</li>
 </ul>
 <p>Audience: friends who enjoy chaotic cooperative party games and people who wish mobile-ad gameplay were real. Tone: cheerful workplace disaster. Stylized toy snow blasters and snow puffs, no gore.</p>
 <h2>2. Implemented single-player slice</h2>
 <p>Browser-based, no account system or backend. Three.js renders boxes, spheres, cones and text panels. No React is necessary for this small game; DOM controls surround a realtime canvas.</p>
-<p>A shift lasts 90 seconds. Start with five elves and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to recruit three elves, up to 25. Aim down the right lane to count down a gold target. Breaking it immediately upgrades every blaster, up to level eight. Each upgrade increases damage, splash radius, reach and fire rate. Return to the middle to clear the front ranks. The crew fires straight down the side lanes, so chasing a reward gives the horde time to advance.</p>
-<p>The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy-two snow imps approach in the opening formation. Reinforcements march down the middle in groups of 42, 70 and 104 as the waves progress. Each breach costs three workshop integrity, or 35 for the Snowboss. The boss arrives at 70 seconds. Defeat it and keep the workshop standing to win.</p>
+<p>A shift lasts 90 seconds. Start with one defender and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to add one shooter, up to 25. Aim down the right lane to count down a gold target. Breaking it immediately upgrades every blaster, up to level eight. Each illustrated weapon card shows the remaining damage needed to unlock the upgrade. Return to the middle to clear the front ranks. The crew fires straight down the side lanes, so chasing a reward gives the horde time to advance.</p>
+<p>The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy snow imps approach in the opening formation. Reinforcements march down the middle in single ranks of five, six and seven as the waves progress. Each breach costs three workshop integrity, or 35 for the Snowboss. The boss arrives at 70 seconds. Defeat it and keep the workshop standing to win.</p>
 <table>
 <tr><td>Segment</td><td>Time</td><td>Pressure</td></tr>
 <tr><td>Lantern Shift</td><td>0–30 s</td><td>Dense six-column packs; recruit and upgrade immediately</td></tr>
 <tr><td>Flurry Fury</td><td>30–60 s</td><td>Seven-column formations, tougher enemies, faster reinforcements</td></tr>
-<tr><td>The Big Freeze</td><td>60–90 s</td><td>Eight-column flood and a 540-health Snowboss</td></tr>
+<tr><td>The Big Freeze</td><td>60–90 s</td><td>Eight-column flood and a 680-health Snowboss</td></tr>
 </table>
 <p>Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.</p>
 <p>Score = 10 × melted enemies + 5 × surviving elves + 20 × snow blaster power + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.</p>

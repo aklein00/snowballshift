@@ -29,7 +29,7 @@ Primary button: cranberry surface, cream label, thin warm border, 4px darker bas
 
 HUD stat: dark evergreen panel, compact uppercase label and large DM Sans value. Always pair workshop integrity with a numeric percentage and a bar. Threat count is informational, not a second objective. Snow power and squad size use stable left-to-right positions.
 
-Gate: green +3 recruit / gold +1 snow power / red locked-crate damage requirement. Keep arithmetic large. Illustrate reward type so color is redundant. Gates are world objects; HUD should not obscure the center enemy column.
+Gate: green +1 recruit / gold +1 snow power / red locked-crate damage requirement. Keep arithmetic large. Illustrate reward type so color is redundant. Gates are world objects; HUD should not obscure the center enemy column.
 
 Feedback: short text near the squad for recruitment and upgrades. Workshop damage flashes a border briefly; respect reduced-motion preferences. No modal interrupts live combat. Pause/settings is the only blocking overlay.
 

@@ -3,14 +3,66 @@ const geo=new T.BoxGeometry(1,1,1),materials=new Map();
 const C={green:0x23533d,red:0xb83e32,cream:0xf5e4c1,skin:0xccaa80,ice:0x8ec9dc,snow:0xe7f4f0,dark:0x193137,wood:0x674335,gold:0xd7aa55};
 function block(g,n,c,x,y,z,w,h,d,rz=0){let material=materials.get(c);if(!material){material=new T.MeshStandardMaterial({color:c,roughness:.92});materials.set(c,material)}const m=new T.Mesh(geo,material);m.name=n;m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.z=rz;m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function limb(g,n,c,a,b,width=.1,depth=width){const mid=new T.Vector3(...a).add(new T.Vector3(...b)).multiplyScalar(.5);const delta=new T.Vector3(...b).sub(new T.Vector3(...a));const m=block(g,n,c,mid.x,mid.y,mid.z,width,delta.length(),depth);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return m}
-function snowGun(g){block(g,'Snow-blaster body',C.ice,.35,1.27,.36,.27,.24,.75);block(g,'Square muzzle',C.dark,.35,1.27,.78,.29,.28,.08);block(g,'Snow hopper',C.cream,.35,1.49,.18,.31,.19,.3);for(let i=0;i<4;i++)block(g,'Packed snow',C.snow,.26+(i%2)*.14,1.63+Math.floor(i/2)*.1,.16,.12,.12,.12);block(g,'Frost badge',C.snow,.495,1.28,.38,.015,.1,.1)}
-function human(kind){const g=new T.Group();g.name=kind;const santa=kind==='santa',loader=kind==='loader';const coat=santa||loader?C.red:C.green;const torsoW=santa?.53:.36;block(g,'Torso',coat,0,1.52,0,torsoW,.7,.26);block(g,'Blank cuboid face',C.skin,0,2.1,0,.29,.34,.25);block(g,'Neck',C.skin,0,1.88,0,.11,.13,.1);block(g,'Belt',C.dark,0,1.22,.01,torsoW+.02,.09,.29);block(g,'Buckle',C.gold,0,1.22,.17,.11,.1,.03);
+function snowGun(g, tier=1) {
+  const metal=0x3d5558, brass=0xe6b86e, walnut=0x965841;
+  block(g,'Polished stock',walnut,.35,1.28,-.02,.18,.20,.47);
+  block(g,'Butt plate',C.dark,.35,1.27,-.26,.20,.22,.055);
+  block(g,'Painted receiver',tier<3?C.green:C.ice,.35,1.32,.34,.23,.23,.43);
+  block(g,'Brass stripe',brass,.35,1.39,.35,.245,.045,.44);
+  block(g,'Fore-end',walnut,.35,1.28,.66,.16,.13,.32);
+  block(g,'Barrel',metal,.35,1.39,.86,.12,.12,.65);
+  block(g,'Muzzle band',brass,.35,1.39,1.16,.16,.16,.09);
+  block(g,'Grip',walnut,.35,1.16,.24,.115,.20,.13);
+  if(tier>=2) block(g,'Frost cartridge',C.ice,.35,1.13,.42,.17,.21,.19);
+  if(tier>=3) block(g,'Upper barrel',metal,.35,1.51,.86,.11,.095,.62);
+}
+function human(kind,tier=1){const g=new T.Group();g.name=kind;const santa=kind==='santa',loader=kind==='loader';const coat=santa||loader?C.red:C.green;const torsoW=santa?.53:.36;block(g,'Torso',coat,0,1.52,0,torsoW,.7,.26);block(g,'Blank cuboid face',C.skin,0,2.1,0,.29,.34,.25);block(g,'Neck',C.skin,0,1.88,0,.11,.13,.1);block(g,'Belt',C.dark,0,1.22,.01,torsoW+.02,.09,.29);block(g,'Buckle',C.gold,0,1.22,.17,.11,.1,.03);
 for(const side of [-1,1]){const x=side*.13;limb(g,'Trouser upper',C.green,[x,1.17,0],[x,.68,.02],.12,.13);limb(g,'Lower leg',C.green,[x,.68,.02],[x,.13,.04],.1,.11);block(g,'Boot',C.dark,x,.06,.1,.16,.12,.32);if(!santa)for(let j=0;j<3;j++)block(g,'Striped sock',j%2?C.red:C.cream,x,.2+j*.09,.04,.105,.085,.115);limb(g,'Upper sleeve',coat,[side*(torsoW/2+.05),1.81,0],[side*.35,1.45,.04],.12,.14);limb(g,'Forearm',coat,[side*.35,1.45,.04],[side*.28,1.27,.34],.1,.12);block(g,'Mitten',C.cream,side*.28,1.25,.35,.13,.12,.14)}
 block(g,'Hat brim',C.cream,0,2.29,0,.37,.09,.31);block(g,'Hat crown',coat,-.03,2.43,0,.26,.22,.25,.18);block(g,'Bent hat tip',coat,-.16,2.5,0,.13,.2,.18,.65);block(g,'Hat bell',C.gold,-.23,2.46,0,.09,.09,.09);
-if(santa){block(g,'Long coat',C.red,0,1.02,0,.52,.5,.3);block(g,'Coat hem',C.cream,0,.78,.01,.55,.09,.32);block(g,'Block beard',C.cream,0,1.94,.2,.3,.22,.12);block(g,'Beard tip',C.cream,0,1.79,.2,.16,.16,.11);for(let y=1.4;y<1.8;y+=.16)block(g,'Coat buttons',C.gold,0,y,.15,.045,.045,.03)}else{snowGun(g);if(loader){block(g,'Scarf',C.red,0,1.86,.01,.44,.12,.34);block(g,'Scarf tail',C.red,-.11,1.58,.18,.13,.43,.05);block(g,'Snow pack',C.wood,0,1.48,-.3,.48,.61,.31);for(let j=0;j<4;j++)block(g,'Pack snow',C.snow,(j%2-.5)*.19,1.84+Math.floor(j/2)*.1,-.3,.18,.18,.18)}}return g}
+if(santa){block(g,'Long coat',C.red,0,1.02,0,.52,.5,.3);block(g,'Coat hem',C.cream,0,.78,.01,.55,.09,.32);block(g,'Block beard',C.cream,0,1.94,.2,.3,.22,.12);block(g,'Beard tip',C.cream,0,1.79,.2,.16,.16,.11);for(let y=1.4;y<1.8;y+=.16)block(g,'Coat buttons',C.gold,0,y,.15,.045,.045,.03)}else{snowGun(g,tier);if(loader){block(g,'Scarf',C.red,0,1.86,.01,.44,.12,.34);block(g,'Scarf tail',C.red,-.11,1.58,.18,.13,.43,.05);block(g,'Snow pack',C.wood,0,1.48,-.3,.48,.61,.31);for(let j=0;j<4;j++)block(g,'Pack snow',C.snow,(j%2-.5)*.19,1.84+Math.floor(j/2)*.1,-.3,.18,.18,.18)}}return g}
 function creature(kind){const g=new T.Group();g.name=kind;const boss=kind==='boss',imp=kind==='imp';const s=boss?1.8:imp?.65:1;block(g,'Ice core',C.ice,0,1.35,0,.42,.62,.3);block(g,'Snow mantle',C.snow,0,1.62,0,.63,.28,.38);block(g,'Blank ice head',C.snow,0,1.99,0,.31,.32,.29);block(g,'Dark face slit',C.dark,0,1.99,.153,.18,.045,.015);for(const k of [-1,1]){limb(g,'Long ice thigh',C.ice,[k*.15,1.08,0],[k*.22,.65,0],.13);limb(g,'Ice shin',C.ice,[k*.22,.65,0],[k*.27,.12,.16],.1);block(g,'Ice foot',C.snow,k*.27,.07,.2,.23,.14,.34);limb(g,'Upper arm',C.snow,[k*.38,1.67,0],[k*.51,1.2,.07],.17);limb(g,'Long forearm',C.ice,[k*.51,1.2,.07],[k*.62,.83,.25],.12);for(let j=0;j<3;j++)limb(g,'Ice claw',C.ice,[k*.62+(j-1)*.08,.83,.25],[k*.65+(j-1)*.1,.63,.35],.045);limb(g,'Antler',C.ice,[k*.13,2.13,0],[k*.25,2.5,0],.075);if(boss){limb(g,'Antler branch',C.ice,[k*.23,2.4,0],[k*.45,2.55,0],.07);limb(g,'Antler prong',C.ice,[k*.45,2.55,0],[k*.45,2.75,0],.06)}}if(kind==='shield'){block(g,'Ice shield',C.ice,-.53,1.16,.48,.55,.97,.14);block(g,'Shield cross',C.snow,-.53,1.16,.56,.33,.08,.02);block(g,'Shield stem',C.snow,-.53,1.16,.56,.08,.35,.02)}g.scale.setScalar(s);return g}
 function tree(g,x,z,s=1){block(g,'Pine trunk',C.wood,x,.4*s,z,.22*s,.8*s,.22*s);for(let j=0;j<4;j++){const w=(1.5-j*.3)*s;block(g,'Pine tier',C.green,x,(.7+j*.37)*s,z,w,.4*s,w);block(g,'Snow cap',C.snow,x,(.92+j*.37)*s,z,w,.09*s,w)}}
 function roof(g,x,y,z,w,d){for(let k of [-1,1]){block(g,'Sloped roof',C.red,x+k*w/4,y,z,w*.57,.18,d,k*-.4);block(g,'Roof snow',C.snow,x+k*w/4,y+.12,z,w*.57,.1,d,k*-.4)}}
-function world(kind){const g=new T.Group();g.name=kind;block(g,'Snow island',C.snow,0,-.2,0,7,.4,kind==='bridge'?12:7);if(kind==='bridge'){block(g,'Bridge foundation',C.wood,0,.03,0,4.7,.3,11);block(g,'Packed snow track',C.snow,0,.22,0,4.6,.08,11);for(let x of [-2.2,2.2]){block(g,'Timber rail',C.wood,x,.65,0,.14,.15,11);for(let z=-5;z<=5;z+=1.5){block(g,'Post',C.wood,x,.5,z,.2,1,.2);block(g,'Lantern',C.gold,x,1.1,z,.24,.25,.24)}}for(let k of [-1,1]){const x=k*1.6;for(let off of [-.45,.45])block(g,'Gate upright',k<0?C.green:C.gold,x+off,1.1,-1,.12,1.9,.15);block(g,'Gate header',k<0?C.green:C.gold,x,1.95,-1,1.1,.35,.15)}for(let i=0;i<16;i++){const c=creature('imp');c.scale.multiplyScalar(.45);c.position.set((i%4-1.5)*.5,.24,-2-Math.floor(i/4)*.7);g.add(c)}tree(g,-3,3,.65);tree(g,3,-3,.75)}else if(kind==='tower'){for(let x of [-1,1])for(let z of [-1,1])block(g,'Tower timber',C.wood,x,1.8,z,.22,3.6,.22);for(let z of [-1,1])limb(g,'Diagonal brace',C.wood,[-1,.1,z],[1,2.7,z],.18);block(g,'Tower deck',C.wood,0,2.7,0,2.7,.25,2.7);block(g,'Cabin',C.red,0,3.4,0,2.2,1.3,2.2);block(g,'Warm window',C.gold,0,3.5,1.12,.8,.7,.04);roof(g,0,4.35,0,2.8,2.9);for(let i=0;i<8;i++)block(g,'Ladder rung',C.cream,-1.3,.3+i*.3,1.25,.5,.07,.12);block(g,'Gift chute',C.green,1.8,1.6,0,1.7,.15,.6,-.7);for(let i=0;i<3;i++){block(g,'Gift',i%2?C.red:C.green,1.8+i*.4,.3,.9,.4,.5,.4);block(g,'Gift ribbon',C.gold,1.8+i*.4,.31,1.11,.07,.5,.02)}tree(g,-2.3,-2,.8)}else{block(g,'Workshop',C.wood,0,1.6,0,4,3.2,2.5);block(g,'Green door',C.green,0,1.05,1.27,1.6,2.1,.09);for(let x of [-1.4,1.4]){block(g,'Window',C.gold,x,1.9,1.28,.7,.8,.07);block(g,'Cream lintel',C.cream,x,2.36,1.3,.85,.12,.15)}roof(g,0,3.45,0,4.8,3.4);block(g,'Chimney',C.wood,1.2,3.8,-.3,.5,1.5,.6);tree(g,-2.8,1,.9);tree(g,2.9,-1,1.2)}return g}
+function watchtower(g) {
+  const timber=0x794e34, trim=0x523324, amber=0xffc268;
+  for(const x of [-1,1]) for(const z of [-1,1]) {
+    block(g,'Stone footing',0x868796,x,.18,z,.58,.42,.57);
+    block(g,'Tower post',timber,x,2,z,.24,3.8,.24);
+  }
+  for(const z of [-1,1]) {
+    for(const side of [-1,1]) {
+      limb(g,'Cross brace',timber,[side,.36,z],[-side,2.13,z],.15);
+      limb(g,'Upper brace',timber,[side,2.23,z],[-side,3.76,z],.15);
+      limb(g,'Side brace',trim,[side,.36,z],[side,2.13,-z],.14);
+    }
+    block(g,'Tie beam',trim,0,2.15,z,2.28,.22,.26);
+  }
+  block(g,'Lookout deck',timber,0,3.85,0,3.5,.28,3.15);
+  block(g,'Cabin',trim,.03,4.61,-.39,2.25,1.38,1.83);
+  for(const x of [-.72,0,.72]) {
+    block(g,'Lit window',amber,x,4.72,.54,.56,.71,.06);
+    block(g,'Window bar',timber,x,4.72,.59,.045,.74,.055);
+    block(g,'Window rail',timber,x,4.72,.59,.62,.05,.055);
+  }
+  for(const x of [-1.14,1.14]) for(const z of [-.84,-.05]) block(g,'Lit side window',amber,x,4.72,z,.05,.72,.54);
+  roof(g,.03,5.54,-.39,2.96,2.52);
+  for(const x of [-1.55,-.78,0,.78,1.55]) block(g,'Balcony post',trim,x,4.18,1.4,.11,.7,.11);
+  block(g,'Balcony rail',timber,0,4.48,1.4,3.34,.12,.13);
+  block(g,'Snow ledge',C.snow,0,4.57,1.4,3.38,.065,.15);
+  block(g,'Winter standard',C.red,-.58,2.99,1.13,.91,1.4,.07);
+  for(const angle of [0,Math.PI/3,-Math.PI/3]) block(g,'Stitched star',C.cream,-.58,3.03,1.18,.055,.66,.035,angle);
+  for(let i=0;i<6;i++) block(g,'Stair tread',i%2?timber:trim,-.61,.07+i*.12,2.64-i*.28,.82,.14,.31);
+  for(let i=0;i<9;i++) {
+    const y=3.73-i*.22,x=1.45+i*.16,z=.27+i*.18;
+    block(g,'Parcel slide',C.red,x,y,z,.95,.16,.38);
+    for(const k of [-1,1]) block(g,'Chute rim',C.cream,x+k*.46,y+.09,z,.07,.13,.39);
+  }
+  for(const [x,z,h] of [[1.95,2.08,.5],[2.55,2.25,.74],[2.27,2.77,.39]]) {
+    block(g,'Parcel',C.red,x,h/2,z,.49,h,.48);block(g,'Ribbon',C.gold,x,h/2,z,.08,h+.02,.5);
+  }
+  block(g,'Flagstaff',trim,0,6.04,-.34,.07,1.25,.07);
+  block(g,'Pennant',C.red,.27,6.47,-.34,.54,.26,.06);
+}
+function world(kind){const g=new T.Group();g.name=kind;block(g,'Snow island',C.snow,0,-.2,0,7,.4,kind==='bridge'?12:7);if(kind==='bridge'){block(g,'Bridge foundation',C.wood,0,.03,0,4.7,.3,11);block(g,'Packed snow track',C.snow,0,.22,0,4.6,.08,11);for(let x of [-2.2,2.2]){block(g,'Timber rail',C.wood,x,.65,0,.14,.15,11);for(let z=-5;z<=5;z+=1.5){block(g,'Post',C.wood,x,.5,z,.2,1,.2);block(g,'Lantern',C.gold,x,1.1,z,.24,.25,.24)}}for(let k of [-1,1]){const x=k*1.6;for(let off of [-.45,.45])block(g,'Gate upright',k<0?C.green:C.gold,x+off,1.1,-1,.12,1.9,.15);block(g,'Gate header',k<0?C.green:C.gold,x,1.95,-1,1.1,.35,.15)}for(let i=0;i<16;i++){const c=creature('imp');c.scale.multiplyScalar(.45);c.position.set((i%4-1.5)*.5,.24,-2-Math.floor(i/4)*.7);g.add(c)}tree(g,-3,3,.65);tree(g,3,-3,.75)}else if(kind==='tower'){watchtower(g);}else{block(g,'Workshop',C.wood,0,1.6,0,4,3.2,2.5);block(g,'Green door',C.green,0,1.05,1.27,1.6,2.1,.09);for(let x of [-1.4,1.4]){block(g,'Window',C.gold,x,1.9,1.28,.7,.8,.07);block(g,'Cream lintel',C.cream,x,2.36,1.3,.85,.12,.15)}roof(g,0,3.45,0,4.8,3.4);block(g,'Chimney',C.wood,1.2,3.8,-.3,.5,1.5,.6);tree(g,-2.8,1,.9);tree(g,2.9,-1,1.2)}return g}
 export const assets=[['foreman','Elf foreman','Ground crew · snowball launcher'],['loader','Snow loader','Ground crew · supply backpack'],['santa','Santa commander','Tower support · planned co-op'],['imp','Snow imp','Center-column swarm'],['shield','Ice shield brute','Proposed armored enemy'],['boss','Abominable Snowboss','Final wave silhouette'],['bridge','Dispatch bridge','Center horde · side upgrade lanes'],['tower','Santa’s tower','Gift chute · support platform'],['workshop','Workshop gate','The place you’re protecting']];
-export function buildModel(id){return ['foreman','loader','santa'].includes(id)?human(id):['imp','shield','boss'].includes(id)?creature(id):world(id)}
+export function buildModel(id,tier=1){return ['foreman','loader','santa'].includes(id)?human(id,tier):['imp','shield','boss'].includes(id)?creature(id):world(id)}
