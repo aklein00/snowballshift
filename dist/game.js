@@ -1,16 +1,29 @@
 import * as T from './vendor/three.module.js';
 import {cue,playing,soundEnabled} from './audio.js';
-import { actor, lanternBridge } from './lantern.js';
+import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 const $=id=>document.getElementById(id),stage=$('stage');
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
-const camera = new T.PerspectiveCamera(39,1,.1,180);
-camera.position.set(0,15.8,26);
-camera.lookAt(0,1,-11);
-lanternBridge(scene,renderer);
+const camera = new T.PerspectiveCamera(39,1,.1,420);
+positionBridgeCamera(camera);
+const startButton = $('start');
+const startCaption = startButton.innerHTML;
+startButton.disabled = true;
+startButton.textContent = 'Opening the bridge…';
+let portals;
+try {
+  portals = await lanternBridge(scene,renderer);
+} catch (error) {
+  startButton.disabled = false;
+  startButton.textContent = 'Retry loading the bridge';
+  startButton.onclick = () => window.location.reload();
+  throw error;
+}
+startButton.innerHTML = startCaption;
+startButton.disabled = false;
 const mats={};function mat(c){return mats[c]??=new T.MeshStandardMaterial({color:c,roughness:.8})}const box=new T.BoxGeometry(1,1,1),sphere=new T.SphereGeometry(1,10,8),cone=new T.ConeGeometry(1,1,8);
 function mesh(g,c,x,y,z,sx=1,sy=sx,sz=sx,parent=scene){const o=new T.Mesh(g,mat(c));o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
-function label(text,color='#1e5746',w=3.7,h=1.45){const c=document.createElement('canvas');c.width=512;c.height=192;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,512,192);ctx.strokeStyle='#ffffff80';ctx.lineWidth=8;ctx.strokeRect(8,8,496,176);ctx.fillStyle='white';ctx.font='bold 100px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,104);const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));o.rotation.x=-.18;return o}
+function label(text,color='#1e5746',w=3.7,h=1.45){const c=document.createElement('canvas');c.width=512;c.height=192;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,512,192);ctx.strokeStyle='#ffffff80';ctx.lineWidth=8;ctx.strokeRect(8,8,496,176);ctx.fillStyle='white';ctx.font='bold 142px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,104);const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));o.rotation.x=-.18;return o}
 function disposeLabel(o){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}
 const team = new T.Group();
 scene.add(team);
@@ -91,15 +104,15 @@ function gate(x,z,type) {
   group.position.set(x,0,z);scene.add(group);
   const crew=type==='crew';
   const hp=crew?0:8+power*power*2;
-  const color=crew?0x3e9c6b:0xe0a848;
-  for(const side of [-1.45,1.45]) mesh(box,color,side,1.05,0,.18,2.1,.35,group);
+  group.add(portals[type].clone());
   if(!crew) {
     mesh(box,0xa33235,0,.52,0,1.6,.95,.9,group);
     mesh(box,0xf5c160,0,.53,.01,.22,.98,.94,group);
     mesh(box,0xf5c160,0,.58,.46,1.62,.15,.035,group);
   }
-  const sign=label(crew?'+1':'',crew?'#25684c':'#f6e9c8',3.08,crew?1.35:2.15);
-  sign.position.y=crew?1.5:2.03;group.add(sign);
+  const sign=label(crew?'+1':'',crew?'#25684c':'#f6e9c8',crew ? 2.27 : 2.42, crew ? .65 : 1.77);
+  sign.rotation.x=0;
+  sign.position.set(0,crew?2.92:2.11,.39);group.add(sign);
   if(!crew)paintWeapon(sign,hp,power+1);
   gates.push({o:group,type:crew?'crew':'crate',hp,sign});
 }
@@ -176,7 +189,15 @@ if(!used && b.upgradeLane) for(const [idx,g] of gates.entries()) {
 if(used||b.o.position.z< -20-power*.8){scene.remove(b.o);bullets.splice(i,1)}}
 for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];e.o.position.z+=dt*(e.boss?2.3:3.8+elapsed*.012);e.o.position.y=Math.abs(Math.sin(elapsed*4+e.phase))*.12;if(e.boss)e.o.position.x=Math.sin(elapsed*.7)*3.3;if(e.o.position.z>11){burst(e.o.position.x,11,0xc95340);if(e.sign)disposeLabel(e.sign);scene.remove(e.o);enemies.splice(i,1);hp=Math.max(0,hp-(e.boss?35:3));toast('Workshop breached! −'+(e.boss?35:3)+' integrity');cue('breach');if(hp===0){hud();finish(false);return}}}hud();if(elapsed>=90)finish(bossDead&&hp>0)}
 let last=performance.now();function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.04);last=now;if(state==='playing')update(dt);if(state!=='paused'){for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.vy-=dt*12;p.o.position.x+=p.vx*dt;p.o.position.y+=p.vy*dt;p.o.position.z+=p.vz*dt;if(p.life<=0){scene.remove(p.o);particles.splice(i,1)}}if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').textContent=''}}syncCrowd();renderer.render(scene,camera)}requestAnimationFrame(frame);
-function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight,false);camera.aspect=stage.clientWidth/stage.clientHeight;camera.fov=T.MathUtils.radToDeg(2*Math.atan(Math.max(Math.tan(T.MathUtils.degToRad(39)/2),.39/camera.aspect)));camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);resize();
+function resize() {
+  renderer.setSize(stage.clientWidth,stage.clientHeight,false);
+  camera.aspect = stage.clientWidth / stage.clientHeight;
+  const halfHeight = Math.min(.72, Math.max(Math.tan(T.MathUtils.degToRad(39) / 2), .45 / camera.aspect));
+  camera.fov = T.MathUtils.radToDeg(2 * Math.atan(halfHeight));
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
 // A static tableau before the shift begins.
 formation(14,8,-6);gate(-4.6,-3,'crew');gate(4.6,-3,'crate');
 let resumeDoc=false;async function openDoc(){resumeDoc=state==='playing';if(resumeDoc)pause();$('doc').showModal();if(!$('docContent').innerHTML){try{$('docContent').innerHTML=await (await fetch('design.html')).text()}catch{$('docContent').textContent='Read the downloadable design document below.'}}}$('design').onclick=openDoc;$('doc').querySelector('.close').onclick=()=>$('doc').close();$('doc').addEventListener('close',()=>{if(resumeDoc&&state==='paused')pause()});
