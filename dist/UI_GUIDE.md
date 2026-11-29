@@ -19,7 +19,7 @@ Type scale: hero 80/88 desktop, 56/62 mobile; section 48/56; card title 32/40; b
 | trim/gold | #E2BD78 | Christmas accents and focus |
 | snow/blue | #8EC9DC | Snow weapons and Santa support |
 | recruit/green | #398866 | Recruit gates, paired with +N |
-| upgrade/gold | #BB9333 | Power gates, paired with +N |
+| upgrade/gold | #BB9333 | Weapon crates, labeled with remaining hits |
 | danger/red | #AC453A | Threat warnings, paired with text/icon |
 
 Horde tint palette: #FFFFFF, #F3F9FF, #F3FFF8, #F9F4FF, #FFFBF2. Five shared material variants; deterministic spawn assignment. No per-frame hue cycling. No association between tint and enemy strength.
@@ -27,14 +27,14 @@ Horde tint palette: #FFFFFF, #F3F9FF, #F3FFF8, #F9F4FF, #FFFBF2. Five shared mat
 ## 03 — Components and states
 Primary button: cranberry surface, cream label, thin warm border, 4px darker base shadow. Default / hover / pressed / disabled / keyboard focus states. Disabled removes the shadow and uses a muted surface; keep text readable. Secondary action: cream outline or gold text with underline; never compete with the play button.
 
-HUD stat: dark evergreen panel, compact uppercase label and large DM Sans value. Always pair workshop integrity with a numeric percentage and a bar. Threat count is informational, not a second objective. Snow power and squad size use stable left-to-right positions.
+HUD stat: dark evergreen panel, compact uppercase label and large DM Sans value. Always pair workshop integrity with a numeric percentage and a bar. Threat count is informational, not a second objective. Squad size sits on the left and workshop integrity on the right.
 
-Gate: green +1 recruit / gold +1 snow power / red locked-crate damage requirement. Keep arithmetic large. Illustrate reward type so color is redundant. Gates are world objects; HUD should not obscure the center enemy column.
+Gate: green +1 recruit / gold weapon crate with its remaining hit count. Keep arithmetic large. Illustrate reward type so color is redundant. Gates are world objects; HUD should not obscure the center enemy column.
 
 Feedback: short text near the squad for recruitment and upgrades. Workshop damage flashes a border briefly; respect reduced-motion preferences. No modal interrupts live combat. Pause/settings is the only blocking overlay.
 
 ## 04 — Proposed co-op HUD
-Player one: elf squad, snow power, formation status. Player two: Santa energy, selected support item, aimed landing area. Shared: workshop integrity, wave timer and boss bar. Role headers read ELF CREW and SANTA rather than relying on red/green identification. Show support cooldown as both a number and progress ring. Always keep basic Santa magic usable even when special items are empty.
+Player one: elf squad and formation status. Player two: Santa energy, selected support item, aimed landing area. Shared: workshop integrity, wave timer and boss bar. Role headers read ELF CREW and SANTA rather than relying on red/green identification. Show support cooldown as both a number and progress ring. Always keep basic Santa magic usable even when special items are empty.
 
 Drop warning: pale gold landing marker plus a gift silhouette and countdown. Friendly support markers differ from enemy danger zones by shape and text. A clear resource-delivery connection links the two roles.
 

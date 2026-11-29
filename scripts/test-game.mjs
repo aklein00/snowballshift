@@ -3,7 +3,7 @@ import fs from 'node:fs';import assert from 'node:assert/strict';
 const nodes=new Map();function el(){return {textContent:'',innerHTML:'',hidden:false,style:{},children:[],clientWidth:450,clientHeight:640,addEventListener(){},setAttribute(){},querySelector(){return el()},getBoundingClientRect(){return {left:0,top:0,width:450,height:640}},getContext(){return new Proxy({},{get:(_,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}})}}}
 globalThis.document={getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={addEventListener(){}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
 s+=`
@@ -12,30 +12,216 @@ export function check(assert) {
   assert.equal(count,1);assert.equal(enemies.length,70);
   assert.equal(new Set(enemies.map(e=>e.tint)).size,5);
   function step(){update(1/60);particles.splice(0).forEach(p=>scene.remove(p.o))}
+  assert.equal(gates.find(g => g.type === 'crate').hp, 60);
+  recruit();
+  enemy(2,4);
+  shoot();
+  const openingVolley = [...bullets];
+  const muzzleXs = team.children.map(elf => team.position.x + elf.position.x - .2);
+  xTarget = 4.6;
+  for (let i = 0; i < 5; i++) step();
+  assert.deepEqual(openingVolley.map(b => b.o.position.x), muzzleXs);
+  assert.ok(openingVolley.every(b => b.o.position.z < 9));
+  start();
   team.position.x=xTarget=-4.6;
   for(let i=0;i<90;i++)step();
   assert.equal(count,2);
   team.position.x=xTarget=4.6;
   for(let i=0;i<210;i++)step();
-  assert.ok(power>=2);
+  assert.equal(upgrades,0);
+  const openingCrate = gates.find(g => g.type === 'crate');
+  assert.ok(openingCrate.hp > 0 && openingCrate.hp < 60);
   pause(); assert.equal(state,'paused'); pause(); assert.equal(state,'playing');
+  // Clip the outside files of a two-row formation, then let the crate pass.
+  start();
+  for (let i = 1; i < 10; i++) recruit();
+  team.position.x = xTarget = 2.5;
+  const crate = gates.find(g => g.type === 'crate');
+  crate.o.position.z = 9.35;
+  step();
+  assert.deepEqual(team.children.map(m => m.userData.slot), [0,1,3,5,6,7,8,9]);
+  for (let i = 0; i < 90; i++) step();
+  assert.deepEqual(team.children.map(m => m.userData.slot), [0,1,3,5,6,8]);
+  assert.equal(upgrades,0);
+  assert.equal(hp,100);
+  recruit();
+  assert.equal(team.children.at(-1).userData.slot,2);
+
+  start();
+  team.position.x = xTarget = 4.6;
+  gates.find(g => g.type === 'crate').o.position.z = 9.35;
+  step();
+  assert.equal(count,0);
+  assert.equal(state,'ended');
+  assert.equal(hp,100);
+
+  // A finishing shot on the contact frame saves the last elf.
+  start();
+  team.position.x = xTarget = 4.6;
+  const nearlyCleared = gates.find(g => g.type === 'crate');
+  nearlyCleared.o.position.z = 9.35;
+  nearlyCleared.hp = 1;
+  step();
+  assert.equal(upgrades,1);
+  assert.equal(count,1);
+  assert.equal(state,'playing');
+
+  start();
+  enemy(0,9.5);
+  shot = 1;
+  step();
+  assert.equal(count,0);
+  assert.equal(state,'ended');
+  assert.equal(hp,100);
+
+  // Fire into a cluster after each earned upgrade, with two monsters in one file.
+  start();
+  for (let tier = 0; tier <= 3; tier++) {
+    if (tier) {
+      gate(4.6, -12, 'crate');
+      const target = gates.at(-1);
+      while (target.hp > 0) hitCrate(target);
+    }
+    enemy(-.2, 8);
+    const lead = enemies.at(-1);
+    enemy(.5, 8);
+    const neighbor = enemies.at(-1);
+    enemy(-.2, 7.5);
+    const trailing = enemies.at(-1);
+    shoot();
+    const round = bullets.at(-1);
+    assert.equal(round.speed, [12,24,38,38][tier]);
+    assert.ok(advanceBullet(round, .04));
+    assert.ok(!enemies.includes(lead));
+    assert.equal(enemies.includes(neighbor), tier < 3);
+    assert.equal(enemies.includes(trailing), tier < 3);
+    for (const survivor of [neighbor, trailing]) {
+      if (enemies.includes(survivor)) popEnemy(enemies.indexOf(survivor));
+    }
+  }
+
+  start();
+  const shield = enemy(0,0,'shield');
+  for (let hit = 0; hit < 3; hit++) damageMonster(enemies.indexOf(shield));
+  assert.equal(shield.hp,1);
+  assert.equal(shield.o.children[0].geometry,actor('unshielded').geometry);
+  damageMonster(enemies.indexOf(shield));
+  assert.ok(!enemies.includes(shield));
+
+  const vehicle = enemy(-3,-10,'lobber');
+  launchParcel(vehicle);
+  updateParcels(.9);
+  assert.ok(parcels[0].o.position.y > 5);
+  team.position.x = 4;
+  updateParcels(.91);
+  assert.equal(parcels.length,0);
+  assert.equal(count,1);
+  launchParcel(vehicle);
+  updateParcels(1.81);
+  assert.equal(count,0);
+  assert.equal(report.losses['Parcel blast'],1);
+  start();
+  assert.equal(parcels.length,0);
+  assert.equal(report.lobs,0);
+
+  // Nameplates never enter the scene, including on both bosses.
+  for (const kind of ['captain','boss']) {
+    const unit = enemy(0,-20,kind);
+    assert.equal(unit.o.children.length,1);
+    assert.equal(unit.sign,undefined);
+  }
+
+  start();
+  const near = enemy(0,7);
+  const second = enemy(0,4);
+  const outside = enemy(4,7);
+  const armored = enemy(0,5,'captain');
+  spawnDrop('boulder',0,9.7);
+  for (let i=0;i<30;i++) updateDrops(1/60);
+  assert.ok(!enemies.includes(near) && !enemies.includes(second));
+  assert.ok(enemies.includes(outside));
+  assert.equal(armored.hp,38-8);
+  assert.equal(upgrades,0);
+
+  start();
+  const inRange = enemy(2,1);
+  const beyond = enemy(2,-4);
+  launchParcel(enemy(3,0,'lobber'));
+  spawnDrop('bell',0,9.7);
+  updateDrops(.01);
+  assert.ok(!enemies.includes(inRange) && enemies.includes(beyond));
+  assert.equal(parcels.length,0);
+  spawnDrop('overdrive',0,9.7);
+  updateDrops(.01);
+  step();
+  assert.equal(shot,.075);
+  elapsed=rapidUntil;
+  shot=0;
+  step();
+  assert.equal(shot,.16);
+  assert.equal(upgrades,0);
+
+  start();
+  team.position.x=xTarget=-4.6;
+  const banner=gates.find(g=>g.type==='crew');
+  banner.o.position.z=9.6;
+  spawnDrop('freeze',-4.6,9.7);
+  step();
+  assert.equal(count,1);
+  assert.equal(banner.ice.visible,true);
+  assert.equal(banner.o.position.z,9.6);
+  gate(-4.6,-30,'crew');
+  assert.ok(gates.at(-1).ice.visible);
+  elapsed=frozenUntil;
+  step();
+  assert.ok(!gates.includes(banner));
+  assert.equal(count,2);
+  assert.ok(gates.filter(g=>g.type==='crew').every(g=>!g.ice.visible));
+  assert.match(currentReport(),/Recruit banners thawed/);
+
+  start();
+  for (let i=1;i<9;i++) recruit();
+  const flanker=enemy(-4.25,-5);
+  throwIce(flanker);
+  for (let i=0;i<65;i++) updateFlankShots(1/60);
+  assert.equal(count,8);
+  assert.equal(report.losses['Flank shard'],1);
+  assert.equal(flankShots.length,0);
+  start();
+  assert.ok(!rapidUntil && !frozenUntil && !nextDrop);
+  assert.ok(!drops.length && !boulders.length && !pulses.length);
+
   function run(pilot) {
     start();let peak=0;
     for(let i=0;i<5500 && state==='playing';i++){
       if(pilot) {
-        const gateAhead=gates.some(g=>g.type==='crew' && g.o.position.z>5 && g.o.position.z<11);
-        const threat=enemies.some(e=>e.o.position.z>3);
-        if(!threat && count<14 && gateAhead && (count<4 || power>=Math.floor(count/3)))xTarget=-4.6;
-        else if(!threat && count>=3 && power<8 && gates.some(g=>g.type==='crate'))xTarget=4.6;
-        else xTarget=0;
+        const gateAhead=gates.some(g=>g.type==='crew' && !g.ice.visible && g.o.position.z>5 && g.o.position.z<11);
+        const front=enemies.reduce((first,e)=>!first || e.o.position.z>first.o.position.z ? e : first,null);
+        const threat=front && front.o.position.z>3;
+        if(!threat && count<18 && gateAhead && (count<6 || upgrades+1>=Math.floor(count/4)))xTarget=-4.6;
+        else if(!threat && count>=3 && upgrades<7 && gates.some(g=>g.type==='crate'))xTarget=4.6;
+        else xTarget=front ? front.o.position.x+.2 : 0;
+        const crate = gates.find(g => g.type === 'crate');
+        if (crate && crate.o.position.z > 6 && crate.hp > 2 * count) {
+          xTarget = Math.min(xTarget, 1.3);
+        }
       }
-      step();peak=Math.max(peak,enemies.length);
+      step();
+      if (elapsed <= 10) assert.ok(enemies.every(e => e.kind === 'imp'));
+      peak=Math.max(peak,enemies.length);
     }
-    return {hp,kills,bossDead,time:Math.round(elapsed),count,power,peak};
+    return {hp,kills,bossDead,time:Math.round(elapsed),count,upgrades,peak};
   }
   const idle=run(false),active=run(true);
   assert.equal(idle.hp,0);assert.ok(active.hp>0 && active.bossDead,JSON.stringify(active));
-  start();assert.equal(kills,0);assert.equal(power,1);
+  assert.match(savedReport,/win at 90/);
+  assert.match(savedReport,/22.0s Rime Captain enters/);
+  assert.match(savedReport,/32.0s Parcel Lobber enters/);
+  assert.match(savedReport,/70.0s Snowboss enters/);
+  assert.ok(report.rows.length === 18);
+  assert.equal(currentReport(),savedReport);
+  start();assert.equal(kills,0);assert.equal(upgrades,0);
+  assert.equal(report.rows.length,0);
   return {idle,active};
 }
 `;

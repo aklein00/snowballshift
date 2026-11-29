@@ -21,6 +21,39 @@ for(const side of [-1,1]){const x=side*.13;limb(g,'Trouser upper',C.green,[x,1.1
 block(g,'Hat brim',C.cream,0,2.29,0,.37,.09,.31);block(g,'Hat crown',coat,-.03,2.43,0,.26,.22,.25,.18);block(g,'Bent hat tip',coat,-.16,2.5,0,.13,.2,.18,.65);block(g,'Hat bell',C.gold,-.23,2.46,0,.09,.09,.09);
 if(santa){block(g,'Long coat',C.red,0,1.02,0,.52,.5,.3);block(g,'Coat hem',C.cream,0,.78,.01,.55,.09,.32);block(g,'Block beard',C.cream,0,1.94,.2,.3,.22,.12);block(g,'Beard tip',C.cream,0,1.79,.2,.16,.16,.11);for(let y=1.4;y<1.8;y+=.16)block(g,'Coat buttons',C.gold,0,y,.15,.045,.045,.03)}else{snowGun(g,tier);if(loader){block(g,'Scarf',C.red,0,1.86,.01,.44,.12,.34);block(g,'Scarf tail',C.red,-.11,1.58,.18,.13,.43,.05);block(g,'Snow pack',C.wood,0,1.48,-.3,.48,.61,.31);for(let j=0;j<4;j++)block(g,'Pack snow',C.snow,(j%2-.5)*.19,1.84+Math.floor(j/2)*.1,-.3,.18,.18,.18)}}return g}
 function creature(kind){const g=new T.Group();g.name=kind;const boss=kind==='boss',imp=kind==='imp';const s=boss?1.8:imp?.65:1;block(g,'Ice core',C.ice,0,1.35,0,.42,.62,.3);block(g,'Snow mantle',C.snow,0,1.62,0,.63,.28,.38);block(g,'Blank ice head',C.snow,0,1.99,0,.31,.32,.29);block(g,'Dark face slit',C.dark,0,1.99,.153,.18,.045,.015);for(const k of [-1,1]){limb(g,'Long ice thigh',C.ice,[k*.15,1.08,0],[k*.22,.65,0],.13);limb(g,'Ice shin',C.ice,[k*.22,.65,0],[k*.27,.12,.16],.1);block(g,'Ice foot',C.snow,k*.27,.07,.2,.23,.14,.34);limb(g,'Upper arm',C.snow,[k*.38,1.67,0],[k*.51,1.2,.07],.17);limb(g,'Long forearm',C.ice,[k*.51,1.2,.07],[k*.62,.83,.25],.12);for(let j=0;j<3;j++)limb(g,'Ice claw',C.ice,[k*.62+(j-1)*.08,.83,.25],[k*.65+(j-1)*.1,.63,.35],.045);limb(g,'Antler',C.ice,[k*.13,2.13,0],[k*.25,2.5,0],.075);if(boss){limb(g,'Antler branch',C.ice,[k*.23,2.4,0],[k*.45,2.55,0],.07);limb(g,'Antler prong',C.ice,[k*.45,2.55,0],[k*.45,2.75,0],.06)}}if(kind==='shield'){block(g,'Ice shield',C.ice,-.53,1.16,.48,.55,.97,.14);block(g,'Shield cross',C.snow,-.53,1.16,.56,.33,.08,.02);block(g,'Shield stem',C.snow,-.53,1.16,.56,.08,.35,.02)}g.scale.setScalar(s);return g}
+function parcelLobber() {
+  const g = new T.Group();
+  for (const side of [-1, 1]) {
+    block(g,'Track',C.dark,side*.84,.34,0,.48,.62,2.55);
+    for (let z=-1; z<=1; z+=.5) block(g,'Tread',C.wood,side*.85,.19,z,.52,.24,.17);
+    block(g,'Snow fender',C.snow,side*.84,.72,0,.55,.15,2.6);
+  }
+  block(g,'Hull',C.green,0,.85,0,1.65,.6,2.14);
+  block(g,'Cab',C.red,0,1.43,-.68,1.18,.76,.88);
+  block(g,'Windscreen',C.ice,0,1.5,-.22,.92,.38,.06);
+  block(g,'Cab roof',C.snow,0,1.88,-.68,1.31,.17,1.01);
+  const chute=block(g,'Parcel chute',C.gold,0,1.56,.48,.86,.66,1.55);
+  chute.rotation.x=-.62;
+  block(g,'Wrapped load',0xef8035,0,2.01,.98,.58,.58,.58);
+  block(g,'Ribbon',C.cream,0,2.02,.98,.15,.60,.60);
+  return g;
+}
+function rimeCaptain() {
+  const g = new T.Group();
+  block(g,'Carapace',C.ice,0,1.32,0,1.86,.92,1.1);
+  block(g,'Snow cap',C.snow,0,1.84,0,1.65,.26,1.06);
+  block(g,'Scarf',C.red,0,1.18,.61,1.82,.29,.22);
+  block(g,'Face slit',C.dark,0,1.55,.57,.94,.12,.08);
+  block(g,'Crown',C.gold,0,2.06,0,.92,.24,.62);
+  for (const x of [-.38,0,.38]) block(g,'Crown point',C.gold,x,2.28,0,.16,.33,.5);
+  for (const side of [-1,1]) {
+    for (const z of [-.4,.4]) limb(g,'Walking leg',C.ice,[side*.65,1.05,z],[side*1.17,.14,z+.16],.22);
+    limb(g,'Pincer arm',C.ice,[side*.84,1.4,0],[side*1.55,1.62,.21],.33);
+    block(g,'Claw',C.snow,side*1.63,1.82,.33,.68,.42,.52);
+    for (const dx of [-.23,.23]) block(g,'Pincer tooth',C.ice,side*1.63+dx,2.12,.4,.18,.42,.45);
+  }
+  return g;
+}
 function tree(g,x,z,s=1){block(g,'Pine trunk',C.wood,x,.4*s,z,.22*s,.8*s,.22*s);for(let j=0;j<4;j++){const w=(1.5-j*.3)*s;block(g,'Pine tier',C.green,x,(.7+j*.37)*s,z,w,.4*s,w);block(g,'Snow cap',C.snow,x,(.92+j*.37)*s,z,w,.09*s,w)}}
 function roof(g,x,y,z,w,d){for(let k of [-1,1]){block(g,'Sloped roof',C.red,x+k*w/4,y,z,w*.57,.18,d,k*-.4);block(g,'Roof snow',C.snow,x+k*w/4,y+.12,z,w*.57,.1,d,k*-.4)}}
 function watchtower(g) {
@@ -64,5 +97,5 @@ function watchtower(g) {
   block(g,'Pennant',C.red,.27,6.47,-.34,.54,.26,.06);
 }
 function world(kind){const g=new T.Group();g.name=kind;block(g,'Snow island',C.snow,0,-.2,0,7,.4,kind==='bridge'?12:7);if(kind==='bridge'){block(g,'Bridge foundation',C.wood,0,.03,0,4.7,.3,11);block(g,'Packed snow track',C.snow,0,.22,0,4.6,.08,11);for(let x of [-2.2,2.2]){block(g,'Timber rail',C.wood,x,.65,0,.14,.15,11);for(let z=-5;z<=5;z+=1.5){block(g,'Post',C.wood,x,.5,z,.2,1,.2);block(g,'Lantern',C.gold,x,1.1,z,.24,.25,.24)}}for(let k of [-1,1]){const x=k*1.6;for(let off of [-.45,.45])block(g,'Gate upright',k<0?C.green:C.gold,x+off,1.1,-1,.12,1.9,.15);block(g,'Gate header',k<0?C.green:C.gold,x,1.95,-1,1.1,.35,.15)}for(let i=0;i<16;i++){const c=creature('imp');c.scale.multiplyScalar(.45);c.position.set((i%4-1.5)*.5,.24,-2-Math.floor(i/4)*.7);g.add(c)}tree(g,-3,3,.65);tree(g,3,-3,.75)}else if(kind==='tower'){watchtower(g);}else{block(g,'Workshop',C.wood,0,1.6,0,4,3.2,2.5);block(g,'Green door',C.green,0,1.05,1.27,1.6,2.1,.09);for(let x of [-1.4,1.4]){block(g,'Window',C.gold,x,1.9,1.28,.7,.8,.07);block(g,'Cream lintel',C.cream,x,2.36,1.3,.85,.12,.15)}roof(g,0,3.45,0,4.8,3.4);block(g,'Chimney',C.wood,1.2,3.8,-.3,.5,1.5,.6);tree(g,-2.8,1,.9);tree(g,2.9,-1,1.2)}return g}
-export const assets=[['foreman','Elf foreman','Ground crew · snowball launcher'],['loader','Snow loader','Ground crew · supply backpack'],['santa','Santa commander','Tower support · planned co-op'],['imp','Snow imp','Center-column swarm'],['shield','Ice shield brute','Proposed armored enemy'],['boss','Abominable Snowboss','Final wave silhouette'],['bridge','Dispatch bridge','Center horde · side upgrade lanes'],['tower','Santa’s tower','Gift chute · support platform'],['workshop','Workshop gate','The place you’re protecting']];
-export function buildModel(id,tier=1){return ['foreman','loader','santa'].includes(id)?human(id,tier):['imp','shield','boss'].includes(id)?creature(id):world(id)}
+export const assets=[['foreman','Elf foreman','Ground crew · snowball launcher'],['loader','Snow loader','Ground crew · supply backpack'],['santa','Santa commander','Tower support · planned co-op'],['imp','Snow imp','Center-column swarm'],['shield','Ice shield brute','Armored advance · three shield hits'],['boss','Abominable Snowboss','Final wave silhouette'],['bridge','Dispatch bridge','Center horde · side upgrade lanes'],['tower','Santa’s tower','Gift chute · support platform'],['workshop','Workshop gate','The place you’re protecting']];
+export function buildModel(id,tier=1){if(id==='lobber')return parcelLobber();if(id==='captain')return rimeCaptain();return ['foreman','loader','santa'].includes(id)?human(id,tier):['imp','shield','unshielded','boss'].includes(id)?creature(id):world(id)}

@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {cue,playing,soundEnabled} from './audio.js';
+import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 const $=id=>document.getElementById(id),stage=$('stage');
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
@@ -28,20 +29,78 @@ function disposeLabel(o){o.material.map.dispose();o.material.dispose();o.geometr
 const team = new T.Group();
 scene.add(team);
 team.position.set(0,0,10);
-function elf(parent,x,z) {
-  const model = actor(parent.children.length % 3 === 1 ? 'loader' : 'foreman',Math.min(power,3));
+function elf(slot) {
+  const model = actor(slot % 3 === 1 ? 'loader' : 'foreman',Math.min(upgrades + 1,3));
   model.rotation.y = Math.PI;
   model.scale.setScalar(.83);
-  model.position.set(x,0,z);
+  model.position.set(columns[slot % 5] * .67, 0, Math.floor(slot / 5) * .7);
+  model.userData.slot = slot;
   model.castShadow = true;
-  parent.add(model);
-  return model;
+  team.add(model);
 }
-let state='ready',count=1,power=1,hp=100,kills=0,elapsed=0,xTarget=0,shot=0,spawn=0,gateTimer=0,bossSpawned=false,bossDead=false,toastT=0,best=0,sound=false;
+let state='ready',count=1,upgrades=0,hp=100,kills=0,elapsed=0,xTarget=0,shot=0,spawn=0,gateTimer=0,bossSpawned=false,bossDead=false,toastT=0,best=0,sound=false;
 try{best=Number(localStorage.getItem('snowball-best'))||0}catch{}$('best').textContent=best||'—';
 const enemies=[],gates=[],bullets=[],particles=[];const keys={};
-function squad(){while(team.children.length)team.remove(team.children[0]);for(let i=0;i<count;i++)elf(team,((i%5)-Math.min(count-1,4)/2)*.67,Math.floor(i/5)*.7);$('squad').textContent=count}
-squad();function toast(t){$('toast').textContent=t;toastT=2}function burst(x,z,c,n=8){for(let i=0;i<n;i++){let p=mesh(box,c,x,1,z,.16);particles.push({o:p,vx:(Math.random()-.5)*7,vy:Math.random()*5+2,vz:(Math.random()-.5)*7,life:.65})}}
+let report = new RunReport();
+let outcome = '';
+let savedReport = '';
+try { savedReport = localStorage.getItem('snowy-shift-last-run') || ''; } catch {}
+$('copyRun').disabled = !savedReport;
+function currentReport() {
+  return state === 'ready' ? savedReport : report.format(elapsed, outcome || state, count, upgrades, hp);
+}
+$('copyRun').onclick = async () => {
+  if (state === 'playing') pause();
+  const value = currentReport();
+  try {
+    await navigator.clipboard.writeText(value);
+    $('copyStatus').textContent = 'Run report copied.';
+  } catch {
+    const field = $('reportText');
+    field.value = value; field.hidden = false; field.focus(); field.select();
+    $('copyStatus').textContent = 'Report selected for copying.';
+  }
+};
+const columns = [0, -1, 1, -2, 2];
+function recruit() {
+  if (team.children.length >= 25) return;
+  const occupied = new Set(team.children.map(member => member.userData.slot));
+  let slot = 0;
+  while (occupied.has(slot)) slot++;
+  elf(slot);
+  count = team.children.length;
+  $('squad').textContent = count;
+}
+function upgradeCrew() {
+  for (const member of [...team.children]) {
+    team.remove(member);
+    elf(member.userData.slot);
+  }
+}
+function hitCrew(position, halfWidth, halfDepth, hazard, round=false, limit=Infinity) {
+  let lost = 0;
+  for (let i = team.children.length - 1; i >= 0; i--) {
+    const member = team.children[i];
+    const x = team.position.x + member.position.x;
+    const z = team.position.z + member.position.z;
+    if (Math.abs(position.x - x) > halfWidth + .24 ||
+        Math.abs(position.z - z) > halfDepth + .24) continue;
+    if (round && Math.hypot(position.x-x,position.z-z) > halfWidth+.24) continue;
+    burst(x, z, 0xee805f, 8);
+    team.remove(member);
+    lost++;
+    if (lost===limit) break;
+  }
+  if (lost) {
+    report.loss(hazard, lost);
+    count = team.children.length;
+    $('squad').textContent = count;
+    toast(hazard + ' hit · −' + lost + ' crew');
+    cue('breach');
+  }
+}
+recruit();
+function toast(t){$('toast').textContent=t;toastT=2}function burst(x,z,c,n=8){for(let i=0;i<n;i++){let p=mesh(box,c,x,1,z,.16);particles.push({o:p,vx:(Math.random()-.5)*7,vy:Math.random()*5+2,vz:(Math.random()-.5)*7,life:.65})}}
 const snowTints = [0xffffff,0xf3f9ff,0xf3fff8,0xf9f4ff,0xfffbf2];
 const crowd = new T.InstancedMesh(actor('imp').geometry,
   new T.MeshStandardMaterial({vertexColors:true,roughness:1}), 1024);
@@ -51,10 +110,22 @@ crowd.instanceMatrix.setUsage(T.DynamicDrawUsage);
 scene.add(crowd);
 const tint = new T.Color();
 let snowSerial = 0;
+let flankTimer = 6;
+let nextShields = 12, nextLobber = 32, captainSpawned = false;
+const parcels = [];
+const markerGeometry = new T.RingGeometry(.88, 1.05, 32);
+const markerMaterial = new T.MeshBasicMaterial({color:0xff572e,side:T.DoubleSide});
+const types = {
+  imp:     {name:'Snow imp', hp:1, size:.72, breach:5},
+  shield:  {name:'Ice Shield Brute', hp:4, size:1.05, breach:5},
+  captain: {name:'Rime Captain', hp:38, size:2.25, breach:18},
+  lobber:  {name:'Parcel Lobber', hp:14, size:1.6, breach:10},
+  boss:    {name:'Snowboss', hp:200, size:2.3, breach:45}
+};
 function syncCrowd() {
   let index = 0;
   for (const enemy of enemies) {
-    if (enemy.boss) continue;
+    if (enemy.kind !== 'imp') continue;
     enemy.o.updateMatrix();
     crowd.setMatrixAt(index, enemy.o.matrix);
     crowd.setColorAt(index++, tint.setHex(enemy.tint));
@@ -63,17 +134,51 @@ function syncCrowd() {
   crowd.instanceMatrix.needsUpdate = true;
   if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
 }
-function enemy(x,z,boss=false) {
+function enemy(x,z,kind='imp') {
+  const type = types[kind];
   const o = new T.Group();
   o.position.set(x,0,z);
-  o.scale.setScalar(boss ? 1.3 : 1.21);
-  const e = {o,boss,s:boss?2.3:.72,hp:boss?680:2+Math.floor(elapsed/14),
-    phase:snowSerial*1.73,tint:snowTints[snowSerial++ % snowTints.length]};
-  if (boss) {
-    o.add(actor('boss'));scene.add(o);
-    e.sign=label('SNOWBOSS','#913c35',4,1);e.sign.position.y=5.6;o.add(e.sign);
+  o.scale.setScalar(kind === 'boss' ? 1.3 : 1.21);
+  const e = {o,kind,s:type.size,hp:type.hp,phase:snowSerial*1.73,
+    tint:snowTints[snowSerial++ % snowTints.length]};
+  if (kind !== 'imp') {
+    o.add(actor(kind)); scene.add(o);
+    if (kind === 'lobber') e.cooldown = 1.5;
   }
   enemies.push(e);
+  return e;
+}
+function launchParcel(vehicle) {
+  const aim = team.children[Math.floor(team.children.length / 2)].position;
+  const target = new T.Vector3(team.position.x + aim.x, .2, team.position.z + aim.z);
+  const marker = new T.Mesh(markerGeometry, markerMaterial);
+  marker.rotation.x = -Math.PI/2;
+  marker.position.copy(target); scene.add(marker);
+  const origin = vehicle.o.position.clone();
+  origin.y = 2.2;
+  const parcel = mesh(box,0xf78335,origin.x,origin.y,origin.z,.57);
+  mesh(box,0xffdfa2,0,0,0,.25,1.03,1.03,parcel);
+  parcels.push({o:parcel,marker,origin,target,age:0});
+  report.lobs++;
+}
+function removeParcel(index) {
+  const p = parcels[index];
+  scene.remove(p.o,p.marker);
+  parcels.splice(index,1);
+}
+function updateParcels(dt) {
+  for (let i = parcels.length - 1; i >= 0; i--) {
+    const p = parcels[i];
+    p.age += dt;
+    const t = Math.min(1,p.age / 1.8);
+    p.o.position.lerpVectors(p.origin,p.target,t);
+    p.o.position.y += 20*t*(1-t);
+    p.o.rotation.x = t*6;
+    if (t < 1) continue;
+    burst(p.target.x,p.target.z,0xf98c44,12);
+    hitCrew(p.target,.81,.81,'Parcel blast',true);
+    removeParcel(i);
+  }
 }
 // Painted catalog card: stock, striped receiver, cartridge and barrel in profile.
 function paintWeapon(card,hp,level) {
@@ -99,11 +204,130 @@ function paintWeapon(card,hp,level) {
   ctx.fillText(String(Math.max(0,hp)),w/2,146);
   card.material.map.needsUpdate=true;
 }
+const drops = [], boulders = [], flankShots = [], pulses = [];
+const dropSchedule = [
+  ['boulder',0], ['overdrive',2.5], ['freeze',-2.8], ['bell',-1.5],
+  ['boulder',1.2], ['freeze',2.8], ['overdrive',-.8], ['bell',2], ['boulder',-.6]
+];
+const dropNames = {boulder:'Boulder', overdrive:'Overdrive', bell:'Bell burst', freeze:'Recruit freeze'};
+const rockShape = new T.DodecahedronGeometry(1);
+const crystalShape = new T.OctahedronGeometry(1);
+const ringShape = new T.TorusGeometry(.74,.08,6,24);
+let nextDrop = 0, frozenUntil = 0, rapidUntil = 0;
+function spawnDrop(kind,x,z) {
+  const o = new T.Group();
+  o.position.set(x,.85,z); scene.add(o);
+  if (kind === 'freeze') {
+    for (const angle of [-.7,0,.7]) {
+      const shard = mesh(crystalShape,0x5cbdff,Math.sin(angle)*.36,0,0,.33,1,.36,o);
+      shard.rotation.z = -angle;
+    }
+  } else {
+    const rim = mesh(ringShape,0xffca59,0,0,0,1,1,1,o);
+    rim.material = pickupGold;
+    if (kind === 'boulder') mesh(rockShape,0x77738a,0,0,0,.55,.55,.55,o);
+    if (kind === 'bell') {
+      mesh(cone,0xff9e32,0,.08,0,.52,.84,.52,o);
+      mesh(sphere,0x763621,0,-.36,0,.17,.17,.17,o);
+    }
+    if (kind === 'overdrive') {
+      for (const y of [-.19,.2]) for (const side of [-1,1]) {
+        mesh(box,0xaaff86,side*.16,y,0,.15,.49,.18,o).rotation.z=side*.68;
+      }
+    }
+  }
+  drops.push({o,kind});
+}
+const pickupGold = new T.MeshBasicMaterial({color:0xffce58});
+function freezeGates() {
+  frozenUntil = elapsed + 5;
+  for (const g of gates) if (g.type === 'crew') setGateIce(g,true);
+}
+function setGateIce(g, frozen) {
+  g.ice.visible = frozen;
+  g.sign.material.color.setHex(frozen ? 0x94cafa : 0xffffff);
+}
+function collectDrop(kind) {
+  const {x,z} = team.position;
+  report.event(elapsed,dropNames[kind]);
+  if (kind === 'freeze') {freezeGates(); cue('breach'); return;}
+  cue('unlock');
+  if (kind === 'overdrive') {rapidUntil = elapsed + 4; return;}
+  if (kind === 'boulder') {
+    const o = mesh(rockShape,0x797487,x,.95,z-1,1.12);
+    mesh(box,0xd7eafa,0,.78,0,.96,.25,.82,o);
+    boulders.push({o,hit:new Set()});
+    return;
+  }
+  const pulse = mesh(markerGeometry,0xffc75b,x,.21,z);
+  pulse.rotation.x=-Math.PI/2;
+  pulses.push({o:pulse,age:0});
+  for (let i=enemies.length-1;i>=0;i--) {
+    const pos=enemies[i].o.position;
+    if (Math.hypot(pos.x-x,pos.z-z)<=12) damageMonster(i,10);
+  }
+  for (let i=parcels.length-1;i>=0;i--) {
+    if (Math.hypot(parcels[i].o.position.x-x,parcels[i].o.position.z-z)<=12) removeParcel(i);
+  }
+}
+function updateDrops(dt) {
+  if (nextDrop < dropSchedule.length && elapsed >= 11 + nextDrop * 8) {
+    const [kind,x] = dropSchedule[nextDrop];
+    spawnDrop(kind,x,-13);
+    nextDrop++;
+  }
+  for (let i=drops.length-1;i>=0;i--) {
+    const d=drops[i], pos=d.o.position;
+    pos.z+=dt*5;
+    d.o.rotation.y=.42*Math.sin(elapsed*4);
+    pos.y=1+.16*Math.sin(elapsed*6);
+    const caught = pos.z > 9 && team.children.some(elf =>
+      Math.abs(pos.x-team.position.x-elf.position.x)<.8 &&
+      Math.abs(pos.z-team.position.z-elf.position.z)<.78);
+    if (caught) collectDrop(d.kind);
+    if (caught || pos.z>14) {scene.remove(d.o); drops.splice(i,1);}
+  }
+  for (let i=boulders.length-1;i>=0;i--) {
+    const b=boulders[i], pos=b.o.position;
+    pos.z-=dt*17; b.o.rotation.x-=dt*10;
+    for (let j=enemies.length-1;j>=0;j--) {
+      const e=enemies[j];
+      if (b.hit.has(e) || Math.abs(e.o.position.x-pos.x)>1.1+e.s*.55 ||
+          Math.abs(e.o.position.z-pos.z)>1.1+e.s*.6) continue;
+      b.hit.add(e); damageMonster(j,8);
+    }
+    if (pos.z< -43) {scene.remove(b.o); boulders.splice(i,1);}
+  }
+  for (let i=pulses.length-1;i>=0;i--) {
+    const pulse=pulses[i];
+    pulse.age+=dt; pulse.o.scale.setScalar(Math.min(12,pulse.age*32));
+    if (pulse.age>.4) {scene.remove(pulse.o); pulses.splice(i,1);}
+  }
+}
+function throwIce(flanker) {
+  const origin=flanker.o.position;
+  const side=Math.sign(origin.x);
+  const edge=team.children.reduce((a,b) => side*b.position.x > side*a.position.x ? b : a);
+  const target=new T.Vector3(team.position.x+edge.position.x,1,team.position.z+edge.position.z);
+  const o=mesh(crystalShape,0x5ac5fb,origin.x,1,origin.z,.22,.26,.65);
+  const velocity=target.clone().sub(o.position).normalize().multiplyScalar(18);
+  o.rotation.y=Math.atan2(velocity.x,velocity.z);
+  flankShots.push({o,velocity});
+}
+function updateFlankShots(dt) {
+  for (let i=flankShots.length-1;i>=0;i--) {
+    const shard=flankShots[i],pos=shard.o.position;
+    pos.addScaledVector(shard.velocity,dt);
+    const before=count;
+    if (pos.z>9) hitCrew(pos,.16,.27,'Flank shard',false,1);
+    if (count<before || pos.z>14) {scene.remove(shard.o); flankShots.splice(i,1);}
+  }
+}
 function gate(x,z,type) {
   const group=new T.Group();
   group.position.set(x,0,z);scene.add(group);
   const crew=type==='crew';
-  const hp=crew?0:8+power*power*2;
+  const hp=crew?0:36 + 24 * (upgrades + 1) ** 2;
   group.add(portals[type].clone());
   if(!crew) {
     mesh(box,0xa33235,0,.52,0,1.6,.95,.9,group);
@@ -113,81 +337,242 @@ function gate(x,z,type) {
   const sign=label(crew?'+1':'',crew?'#25684c':'#f6e9c8',crew ? 2.27 : 2.42, crew ? .65 : 1.77);
   sign.rotation.x=0;
   sign.position.set(0,crew?2.92:2.11,.39);group.add(sign);
-  if(!crew)paintWeapon(sign,hp,power+1);
-  gates.push({o:group,type:crew?'crew':'crate',hp,sign});
+  if(!crew)paintWeapon(sign,hp,upgrades+2);
+  const g = {o:group,type,hp,sign};
+  if (crew) {
+    const ice = new T.Group(); group.add(ice);
+    for (const side of [-1,1]) {
+      mesh(box,0x88cbf7,side*1.17,1.50,0,.29,2.9,.44,ice);
+      mesh(box,0xd3f5ff,side*.5,1.48,.1,.15,1.55,.16,ice).rotation.z=side*.61;
+    }
+    g.ice=ice; setGateIce(g,elapsed<frozenUntil);
+  }
+  gates.push(g);
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
-function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('power').textContent=power;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(90-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/90*100)+'%';$('wave').textContent=elapsed<30?'01 / 03 · LANTERN SHIFT':elapsed<60?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
-function finish(win){state='ended';const score=kills*10+count*5+power*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':'Try growing your crew early, then boosting snow splash.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
-function start(){for(const arr of [enemies,bullets,particles]){for(const e of arr){if(e.sign)disposeLabel(e.sign);scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true);snowSerial=0;count=1;power=1;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;squad();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-6,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;toast('Left: recruit  ·  Middle: defend  ·  Right: shoot presents')}
-function pause(){if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Back to work!')}}
+function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(90-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/90*100)+'%';$('wave').textContent=elapsed<30?'01 / 03 · LANTERN SHIFT':elapsed<60?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
+function finish(win){state='ended';outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
+function start(){report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
+while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;
+frozenUntil=0;rapidUntil=0;nextDrop=0;
+for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
+function pause(){if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
 $('start').onclick=start;$('pause').onclick=pause;$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'Disable sound':'Enable sound');soundEnabled(sound)};
 window.addEventListener('keydown',e=>{if($('doc').open)return;if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key.toLowerCase()==='p'||e.key===' ')pause();});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')pause()});
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();let dragging=false;function move(e){const r=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);if(ray.ray.intersectPlane(plane,hit))xTarget=T.MathUtils.clamp(hit.x,-5.5,5.5)}$('game').addEventListener('pointerdown',e=>{dragging=true;$('game').setPointerCapture(e.pointerId);move(e)});$('game').addEventListener('pointermove',e=>{if(dragging)move(e)});$('game').addEventListener('pointerup',()=>dragging=false);$('game').addEventListener('pointercancel',()=>dragging=false);
 const pelletMaterial=new T.MeshBasicMaterial({color:0xffffff});
 function shoot() {
-  const defending = Math.abs(team.position.x)<2.65;
-  let front;
-  if (defending) {
-    for (const e of enemies) {
-      if (!front || e.o.position.z>front.o.position.z) front=e;
-    }
-  }
-  for (const [i,elf] of team.children.entries()) {
+  const speed = upgrades === 0 ? 12 : upgrades === 1 ? 24 : 38;
+  for (const elf of team.children) {
     const bx=team.position.x+elf.position.x-.2;
     const bz=team.position.z+elf.position.z-.7;
     const size=.057;
     const o=mesh(box,0xffffff,bx,1.12,bz,size,size,.26);
     o.material=pelletMaterial;o.castShadow=false;
-    const aim=front?front.o.position.x+(i%5-2)*.36:bx;
-    const vx=front?T.MathUtils.clamp((aim-bx)*38/Math.max(7,bz-front.o.position.z),-11,11):0;
-    bullets.push({o,vx,upgradeLane:team.position.x>2.65,damage:power+1,radius:.83+power*.12});
+    bullets.push({
+      o,
+      speed,
+      radius: upgrades < 3 ? 0 : 1.1 + .12 * (upgrades - 3)
+    });
   }
   cue('shot');
 }
 function formation(rows,cols,z){for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)enemy((c-(cols-1)/2)*.72+(r%2)*.18,z-r*1.35)}
-function popEnemy(i){const e=enemies[i];burst(e.o.position.x,e.o.position.z,0xd8faff,e.boss?25:3);if(e.boss){bossDead=true;disposeLabel(e.sign);toast('Snowboss shattered!')}scene.remove(e.o);enemies.splice(i,1);kills+=e.boss?20:1}
-function update(dt){elapsed+=dt;if(keys.a||keys.arrowleft)xTarget-=dt*15;if(keys.d||keys.arrowright)xTarget+=dt*15;xTarget=T.MathUtils.clamp(xTarget,-5.5,5.5);team.position.x+=T.MathUtils.clamp(xTarget-team.position.x,-15*dt,15*dt);team.children.forEach((o,i)=>o.position.y=Math.sin(elapsed*10+i)*.035);shot-=dt;if(shot<=0){shoot();shot=Math.max(.115,.165-power*.006)}
+function popEnemy(i) {
+  const e = enemies[i];
+  const finalBoss = e.kind === 'boss';
+  burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
+  if (finalBoss) bossDead=true;
+  if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
+  scene.remove(e.o); enemies.splice(i,1);
+  kills += finalBoss ? 20 : 1;
+  report.down++;
+}
+function damageMonster(index, damage=1) {
+  const monster = enemies[index];
+  const previous = monster.hp;
+  monster.hp -= damage;
+  if (monster.kind === 'shield' && previous > 1 && monster.hp === 1) {
+    monster.o.remove(monster.o.children[0]);
+    monster.o.add(actor('unshielded'));
+    burst(monster.o.position.x,monster.o.position.z,0x73c6ef,6);
+  }
+  if (monster.hp <= 0) popEnemy(index);
+}
+function hitMonster(index, radius) {
+  const target = enemies[index];
+  const {x, z} = target.o.position;
+  damageMonster(index);
+  if (!radius) return;
+  for (let j = enemies.length - 1; j >= 0; j--) {
+    const other = enemies[j];
+    if (other !== target && Math.hypot(other.o.position.x - x, other.o.position.z - z) <= radius) {
+      damageMonster(j);
+    }
+  }
+}
+function hitCrate(crate) {
+  crate.hp--;
+  if (crate.hp > 0) {
+    paintWeapon(crate.sign, crate.hp, upgrades + 2);
+    return;
+  }
+  upgrades++;
+  upgradeCrew();
+  burst(crate.o.position.x, crate.o.position.z, 0xffc567, 16);
+  const reward = upgrades <= 2 ? 'Faster shots' : upgrades === 3 ? 'Splash rounds' : 'Wider splash';
+  report.event(elapsed, 'upgrade '+upgrades+' ('+reward+')');
+  toast(reward);
+  cue('unlock');
+  clearGate(gates.indexOf(crate));
+}
+function advanceBullet(bullet, dt) {
+  const pos = bullet.o.position;
+  const fromZ = pos.z;
+  pos.z -= dt * bullet.speed;
+  // Use the first surface crossed, including both ends of the frame's travel.
+  let firstZ = -Infinity;
+  let enemyIndex = -1;
+  for (let i = 0; i < enemies.length; i++) {
+    const {o, s} = enemies[i];
+    const depth = .8 * s + .4;
+    if (Math.abs(pos.x - o.position.x) >= .6 * s + .18 || fromZ < o.position.z - depth) continue;
+    const contact = Math.min(fromZ, o.position.z + depth);
+    if (contact >= pos.z && contact > firstZ) {
+      firstZ = contact;
+      enemyIndex = i;
+    }
+  }
+  for (const crate of gates) {
+    if (crate.type !== 'crate') continue;
+    const {x,z} = crate.o.position;
+    const contact = Math.min(fromZ, z + 1);
+    if (Math.abs(pos.x - x) <= 1.65 && fromZ >= z - 1 && contact >= pos.z && contact > firstZ) {
+      hitCrate(crate);
+      return true;
+    }
+  }
+  if (enemyIndex !== -1) {
+    hitMonster(enemyIndex, bullet.radius);
+    return true;
+  }
+  return pos.z < -21;
+}
+function update(dt) {
+  dt = Math.min(dt,90-elapsed);
+  advanceGame(dt);
+  report.sample(elapsed,dt,enemies.some(e => e.o.position.z >= team.position.z - 6),count,upgrades,hp);
+  if (state === 'ended') {
+    savedReport = currentReport();
+    try { localStorage.setItem('snowy-shift-last-run',savedReport); } catch {}
+  }
+}
+function advanceGame(dt){elapsed+=dt;if(keys.a||keys.arrowleft)xTarget-=dt*15;if(keys.d||keys.arrowright)xTarget+=dt*15;xTarget=T.MathUtils.clamp(xTarget,-5.5,5.5);team.position.x+=T.MathUtils.clamp(xTarget-team.position.x,-15*dt,15*dt);team.children.forEach((o,i)=>o.position.y=Math.sin(elapsed*10+i)*.035);shot-=dt;if(shot<=0){shoot();shot = elapsed < rapidUntil ? .075 : .16}
 spawn-=dt;
 if(elapsed<84 && spawn<=0) {
   const wave=Math.floor(elapsed/30);
   formation(1,5+wave,-32);
-  spawn+=[.36,.26,.19][wave];
+  spawn+=[.32,.22,.17][wave];
+}
+flankTimer -= dt;
+if (elapsed < 84 && flankTimer <= 0) {
+  // Side-lane pairs arrive wide enough to threaten a crew camping either reward.
+  for (const side of [-1, 1]) {
+    const flanker = enemy(side * 4.25, -28);
+    flanker.canThrow = elapsed > 10;
+    enemy(side * 3.45, -29.4);
+  }
+  flankTimer += 7 - Math.floor(elapsed / 30);
 }
 gateTimer-=dt;
 if(gateTimer<=0 && elapsed<80) {
-  if(count<25) gate(-4.6,-36,'crew');
-  if(power<8 && !gates.some(g=>g.type==='crate')) gate(4.6,-21,'crate');
+  if(count<25 && elapsed>=frozenUntil) gate(-4.6,-36,'crew');
+  if(upgrades<7 && !gates.some(g=>g.type==='crate')) gate(4.6,-21,'crate');
   gateTimer=1.05;
 }
-if(!bossSpawned&&elapsed>=70){bossSpawned=true;enemy(0,-42,true);toast('The Abominable Snowboss!')}
+if (elapsed >= nextShields && elapsed < 82) {
+  if (nextShields === 12) report.event(elapsed,'shield pairs enter');
+  enemy(-1.45,-22,'shield'); enemy(1.45,-22,'shield');
+  nextShields += 8;
+}
+if (!captainSpawned && elapsed >= 22) {
+  captainSpawned=true; enemy(0,-19,'captain');
+  report.event(elapsed,'Rime Captain enters');
+}
+if (elapsed >= nextLobber && elapsed < 78) {
+  enemy(nextLobber % 32 === 0 ? -3.6 : 3.6,-19,'lobber');
+  report.event(elapsed,'Parcel Lobber enters'); nextLobber += 16;
+}
+if (!bossSpawned && elapsed >= 70) {
+  bossSpawned=true; enemy(0,-42,'boss');
+  report.event(elapsed,'Snowboss enters');
+}
+if (frozenUntil && elapsed >= frozenUntil) {
+  frozenUntil=0;
+  for (const g of gates) if (g.type==='crew') setGateIce(g,false);
+  report.event(elapsed,'Recruit banners thawed');
+}
+updateDrops(dt);
 for(let i=gates.length-1;i>=0;i--) {
   const g=gates[i];
-  g.o.position.z+=dt*(g.type==='crew'?4.2:2.1);
+  if (g.type==='crew' && g.ice.visible) continue;
+  g.o.position.z+=dt*(g.type==='crew'?4.2:3.6);
   const collected=g.type==='crew' && g.o.position.z>=9 && g.o.position.z<=11.5
     && Math.abs(g.o.position.x-team.position.x)<1.65;
   if(collected) {
-    const gain=Math.min(1,25-count);count+=gain;squad();
+    if (count < 25) report.recruits++;
+    recruit();
     if(count===2)toast('Crew doubled');burst(g.o.position.x,10,0x88efae,12);cue('recruit');
   }
-  if(collected || g.o.position.z>13) clearGate(i);
+  if(collected || g.o.position.z>14) clearGate(i);
 }
-for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];b.o.position.z-=dt*38;b.o.position.x+=dt*b.vx;let used=false;for(let j=enemies.length-1;j>=0;j--){const e=enemies[j];if(Math.abs(b.o.position.x-e.o.position.x)<.6*e.s+.18&&Math.abs(b.o.position.z-e.o.position.z)<.8*e.s+.4){used=true;const ex=e.o.position.x,ez=e.o.position.z;for(let k=enemies.length-1;k>=0;k--){const victim=enemies[k];if(Math.hypot(victim.o.position.x-ex,victim.o.position.z-ez)<=b.radius+(victim.boss?1:0)){victim.hp-=b.damage;if(victim.hp<=0)popEnemy(k)}}break}}
-
-if(!used && b.upgradeLane) for(const [idx,g] of gates.entries()) {
-  if(g.type!=='crate' || Math.abs(b.o.position.x-g.o.position.x)>1.65 || Math.abs(b.o.position.z-g.o.position.z)>1) continue;
-  used=true;
-  g.hp-=b.damage;
-  if(g.hp<=0) {
-    power=Math.min(8,power+1);squad();burst(g.o.position.x,g.o.position.z,0xffc567,16);
-    toast('Snow blasters level '+power+' · bigger splash!');cue('unlock');clearGate(idx);
-  } else {
-    paintWeapon(g.sign,g.hp,power+1);
+for (let i = bullets.length - 1; i >= 0; i--) {
+  if (advanceBullet(bullets[i], dt)) {
+    scene.remove(bullets[i].o);
+    bullets.splice(i, 1);
   }
-  break;
 }
-if(used||b.o.position.z< -20-power*.8){scene.remove(b.o);bullets.splice(i,1)}}
-for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];e.o.position.z+=dt*(e.boss?2.3:3.8+elapsed*.012);e.o.position.y=Math.abs(Math.sin(elapsed*4+e.phase))*.12;if(e.boss)e.o.position.x=Math.sin(elapsed*.7)*3.3;if(e.o.position.z>11){burst(e.o.position.x,11,0xc95340);if(e.sign)disposeLabel(e.sign);scene.remove(e.o);enemies.splice(i,1);hp=Math.max(0,hp-(e.boss?35:3));toast('Workshop breached! −'+(e.boss?35:3)+' integrity');cue('breach');if(hp===0){hud();finish(false);return}}}hud();if(elapsed>=90)finish(bossDead&&hp>0)}
+// Resolve projectile hits first so a last-moment clear can save the crew.
+for (const g of gates) {
+  if (g.type === 'crate' && g.o.position.z > 9) hitCrew(g.o.position, 1.54, .45, 'Weapon crate');
+}
+if (!count) { hud(); finish(false); return; }
+updateFlankShots(dt);
+updateParcels(dt);
+if (!count) { hud(); finish(false); return; }
+for (let i = enemies.length - 1; i >= 0; i--) {
+  const e = enemies[i];
+  if (e.canThrow && e.o.position.z >= -25) {
+    e.canThrow = false;
+    if (count >= 5) throwIce(e);
+  }
+  let speed = 4.4 + elapsed * .016;
+  if (e.kind === 'boss' || e.kind === 'captain') speed = 2.8;
+  if (e.kind === 'lobber') {
+    speed = 2;
+    e.cooldown -= dt;
+    if (e.cooldown <= 0) {launchParcel(e); e.cooldown = 3.8;}
+  }
+  e.o.position.z += dt * speed;
+  e.o.position.y = Math.abs(Math.sin(elapsed * 4 + e.phase)) * .12;
+  if (e.kind === 'captain') e.o.position.x = 3*Math.sin((elapsed-22)*.85);
+  if (e.kind === 'boss') e.o.position.x = Math.sin(elapsed * .7) * 3.3;
+  if (e.o.position.z > 8) hitCrew(e.o.position, e.s * .6, e.s * .7, types[e.kind].name);
+  if (!count) { hud(); finish(false); return; }
+  if (e.o.position.z > 14) {
+    const damage = types[e.kind].breach;
+    report.breaches++;
+    if (e.kind === 'captain' || e.kind === 'boss') report.event(elapsed,types[e.kind].name+' breached');
+    burst(e.o.position.x, 13, 0xc95340);
+    scene.remove(e.o);
+    enemies.splice(i, 1);
+    hp = Math.max(0, hp - damage);
+    toast('Workshop breached! −' + damage + ' integrity');
+    cue('breach');
+    if (!hp) { hud(); finish(false); return; }
+  }
+}
+hud();if(elapsed>=90)finish(bossDead&&hp>0)}
 let last=performance.now();function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.04);last=now;if(state==='playing')update(dt);if(state!=='paused'){for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.vy-=dt*12;p.o.position.x+=p.vx*dt;p.o.position.y+=p.vy*dt;p.o.position.z+=p.vz*dt;if(p.life<=0){scene.remove(p.o);particles.splice(i,1)}}if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').textContent=''}}syncCrowd();renderer.render(scene,camera)}requestAnimationFrame(frame);
 function resize() {
   renderer.setSize(stage.clientWidth,stage.clientHeight,false);

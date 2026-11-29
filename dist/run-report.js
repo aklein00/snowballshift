@@ -1,0 +1,42 @@
+// Five-second buckets use simulation time, so pauses do not dilute the pressure metrics.
+export class RunReport {
+  constructor() {
+    this.rows = [];
+    this.events = [];
+    this.from = 0;
+    this.resetWindow();
+  }
+  resetWindow() {
+    this.down = 0;
+    this.recruits = 0;
+    this.breaches = 0;
+    this.lobs = 0;
+    this.losses = {};
+    this.near = 0;
+  }
+  event(time, message) {
+    this.events.push(time.toFixed(1) + 's ' + message);
+  }
+  loss(source, count) {
+    this.losses[source] = (this.losses[source] || 0) + count;
+  }
+  row(time, crew, upgrades, integrity) {
+    const losses = Object.entries(this.losses).map(([name,n]) => name + ' ×' + n).join(', ');
+    return [this.from.toFixed(1) + '–' + time.toFixed(1), crew, upgrades, integrity, this.recruits, this.down,
+      this.near.toFixed(1), this.breaches, this.lobs, losses || '—'].join(' | ');
+  }
+  sample(time, dt, near, crew, upgrades, integrity) {
+    if (near) this.near += dt;
+    if (time + .00001 < (this.rows.length + 1) * 5) return;
+    this.rows.push(this.row(time, crew, upgrades, integrity));
+    this.from = time;
+    this.resetWindow();
+  }
+  format(time, outcome, crew, upgrades, integrity) {
+    const rows = [...this.rows];
+    if (!rows.length || time > this.from + .00001) rows.push(this.row(time, crew, upgrades, integrity));
+    return ['Snowy Shift v0.10 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+      'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause',
+      ...rows, 'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
+  }
+}

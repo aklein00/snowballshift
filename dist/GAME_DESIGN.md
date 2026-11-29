@@ -16,21 +16,21 @@ Audience: friends who enjoy chaotic cooperative party games and people who wish 
 ## 2. Implemented single-player slice
 Browser-based, no account system or backend. Three.js renders boxes, spheres, cones and text panels. No React is necessary for this small game; DOM controls surround a realtime canvas.
 
-A shift lasts 90 seconds. Start with one defender and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to add one shooter, up to 25. Aim down the right lane to count down a gold target. Breaking it immediately upgrades every blaster, up to level eight. Each illustrated weapon card shows the remaining damage needed to unlock the upgrade. Return to the middle to clear the front ranks. The crew fires straight down the side lanes, so chasing a reward gives the horde time to advance.
+A shift lasts 90 seconds. Start with one defender and move sideways using A/D, the arrow keys or drag. Catch a green gate on the left to add one shooter, up to 25. Aim down the right lane to count down a gold target. A direct hit eliminates one ordinary monster. The starting round travels slowly. The first two crates increase projectile speed while keeping the firing interval fixed. The third adds splash damage, and the remaining four expand its radius. The Snowboss takes repeated hits. The card counts down the hits still needed. The first crate takes 60 direct hits, and each tier costs more. An intact target knocks out each elf it touches. Move the whole formation clear to save everyone. Return to the middle to clear the front ranks. Each elf fires straight ahead in every lane. Moving the squad lines up future shots while rounds in flight stay on course.
 
-The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy snow imps approach in the opening formation. Reinforcements march down the middle in single ranks of five, six and seven as the waves progress. Each breach costs three workshop integrity, or 35 for the Snowboss. The boss arrives at 70 seconds. Defeat it and keep the workshop standing to win.
+The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge under blue moonlight. Seventy snow imps approach in the opening formation. Reinforcements march down the middle in single ranks of five, six and seven as the waves progress. Pairs of imps also advance down the outer lanes. After the opening ten seconds, flankers can throw a straight ice shard at the edge of crews of five or more. Each shard can eliminate one elf. Gold-ring pickups roll a boulder down one lane, ring a bell that hits nearby enemies and clears nearby airborne parcels, or grant four seconds of rapid fire. Touching a blue crystal freezes the recruit banners in place for five seconds. An imp or boss that reaches the crew knocks out the elves it touches. Breaches cost five workshop integrity for infantry, ten for a vehicle, 18 for the captain and 45 for the Snowboss. Shield pairs enter at 12 seconds. Three hits shatter a shield, and the exposed brute takes one more hit. The Rime Captain crosses the lanes at 22 seconds. Parcel Lobbers arrive at 32, 48 and 64 seconds and arc parcels toward a fixed landing point. The final Snowboss arrives at 70 seconds. Defeat it and finish the shift with the workshop standing and at least one elf alive.
 
 | Segment | Time | Pressure |
 | --- | --- | --- |
-| Lantern Shift | 0–30 s | Dense six-column packs; recruit and upgrade immediately |
-| Flurry Fury | 30–60 s | Seven-column formations, tougher enemies, faster reinforcements |
-| The Big Freeze | 60–90 s | Eight-column flood and a 680-health Snowboss |
+| Lantern Shift | 0–30 s | Five-column ranks, side-lane pairs and the first weapon crate |
+| Flurry Fury | 30–60 s | Six-column formations, tougher enemies and faster reinforcements |
+| The Big Freeze | 60–90 s | Seven-column flood and a Snowboss that takes 200 hits |
 
 Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.
 
-Score = 10 × melted enemies + 5 × surviving elves + 20 × snow blaster power + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.
+Score = 10 × melted enemies + 5 × surviving elves + 20 × blaster level + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.
 
-Prototype boundaries: one Christmas bridge, one standard enemy and one boss, three time-based waves, no multiplayer, no Santa abilities, no holiday selector, no progression economy. The tower is scenery. The prototype tests the ad loop, not every proposed system below. Balance values are provisional and need hands-on playtesting.
+Prototype boundaries: one Christmas bridge, snow imps, shield brutes, parcel vehicles, a miniboss and a final boss, three time-based waves, no multiplayer, no Santa abilities, no holiday selector, no progression economy. The tower is scenery. The prototype tests the ad loop, not every proposed system below. Balance values are provisional and need hands-on playtesting.
 
 ## 3. Proposed complete Christmas loop
 A normal cooperative shift runs 5–7 minutes. Start with a 20-second warm-up, alternate combat and logistical disruptions, then finish with a boss that tests both roles. Afterward, show both players' contributions and offer a role swap.
