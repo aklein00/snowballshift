@@ -1,5 +1,10 @@
 # User preferences
 
+## Snowy Shift releases
+
+- Publish requested changes to the playable game to the existing Snowy Shift production site by default. Push an isolated GitHub branch, merge the verified changes into `main`, and check the live Vercel build before calling the work complete.
+- When the user asks to review an asset or design before integration, keep it in review until the user approves putting it in the game. Approval to integrate also authorizes the live release.
+
 ## Standard website setup — all projects
 - For every production deployment, first verify the intended GitHub repository exists and is writable. Create it if missing and authorized, then push the complete project source and confirm the remote commit before deploying.
 - Set the project's authoritative Git remote to GitHub. Remove temporary ChatGPT Sites repository remotes and deployment configuration when migrating to production.

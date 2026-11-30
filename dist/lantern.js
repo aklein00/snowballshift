@@ -26,7 +26,9 @@ export function bake(group) {
 
 const paint = new T.MeshStandardMaterial({vertexColors:true, roughness:1});
 const models = new Map();
+let foremanGeometry;
 export function actor(kind,tier=1) {
+  if (kind === 'foreman' && foremanGeometry) return new T.Mesh(foremanGeometry, paint);
   const key=kind+tier;
   if (!models.has(key)) models.set(key, bake(buildModel(kind,tier)));
   return new T.Mesh(models.get(key), paint);
@@ -87,11 +89,13 @@ function reviewLighting(texture) {
 export async function lanternBridge(scene, renderer) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new T.TextureLoader();
-  const [file, valley, lighting] = await Promise.all([
+  const [file, valley, lighting, foreman] = await Promise.all([
     loader.loadAsync(new URL('./art/models/lantern-environment.glb',import.meta.url).href),
     textures.loadAsync(new URL('./art/winter-valley.webp',import.meta.url).href),
-    textures.loadAsync(new URL('./art/dispatch-lighting.webp',import.meta.url).href)
+    textures.loadAsync(new URL('./art/dispatch-lighting.webp',import.meta.url).href),
+    loader.loadAsync(new URL('./art/models/elf-foreman.glb',import.meta.url).href)
   ]);
+  foremanGeometry = bake(foreman.scene);
   const landscape = file.scene.getObjectByName('Landscape');
   landscape.position.set(0,-.055,bridgeOffsetZ);
   file.scene.traverse(part => {
