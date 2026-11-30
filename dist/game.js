@@ -30,11 +30,14 @@ const team = new T.Group();
 scene.add(team);
 team.position.set(0,0,10);
 function elf(slot) {
-  const model = actor(slot % 3 === 1 ? 'loader' : 'foreman',Math.min(upgrades + 1,3));
+  const kind = slot % 3 === 1 ? 'loader' : 'foreman';
+  const model = actor(kind,Math.min(upgrades + 1,3));
   model.rotation.y = Math.PI;
   model.scale.setScalar(.83);
   model.position.set(columns[slot % 5] * .67, 0, Math.floor(slot / 5) * .7);
   model.userData.slot = slot;
+  // The foreman's square muzzle is higher than the loader's barrel.
+  model.userData.shotHeight = kind === 'foreman' ? 1.44 : 1.12;
   model.castShadow = true;
   team.add(model);
 }
@@ -367,7 +370,7 @@ function shoot() {
     const bx=team.position.x+elf.position.x-.2;
     const bz=team.position.z+elf.position.z-.7;
     const size=.057;
-    const o=mesh(box,0xffffff,bx,1.12,bz,size,size,.26);
+    const o=mesh(box,0xffffff,bx,elf.userData.shotHeight,bz,size,size,.26);
     o.material=pelletMaterial;o.castShadow=false;
     bullets.push({
       o,
