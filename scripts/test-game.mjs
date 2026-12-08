@@ -180,6 +180,24 @@ export function check(assert, voices) {
   }
 
   start();
+  // Armor groups hits by the originating volley, even when different tiers
+  // arrive out of order. Splash and direct hits on one enemy share that rule.
+  const aceTarget=enemy(0,3,'ace');
+  const courierTarget=enemy(.4,3,'courier');
+  const firstVolley={}, nextVolley={};
+  hitMonster(enemies.indexOf(aceTarget),1.1,firstVolley);
+  hitMonster(enemies.indexOf(courierTarget),0,firstVolley);
+  assert.equal(aceTarget.hp,types.ace.hp-1);
+  assert.equal(courierTarget.hp,types.courier.hp-1.5);
+  hitMonster(enemies.indexOf(courierTarget),0,nextVolley);
+  hitMonster(enemies.indexOf(courierTarget),0,firstVolley);
+  assert.equal(courierTarget.hp,types.courier.hp-3);
+  damageMonster(enemies.indexOf(courierTarget),8);
+  assert.equal(courierTarget.hp,types.courier.hp-11);
+  elapsed=4;
+  damageMonster(enemies.indexOf(aceTarget),50);
+  assert.match(currentReport(),/Bellwing Ace 4.0s .1 defeated, 0 breached/);
+  start();
   const shield = enemy(0,0,'shield');
   for (let hit = 0; hit < 3; hit++) damageMonster(enemies.indexOf(shield));
   assert.equal(shield.hp,1);
@@ -219,7 +237,7 @@ export function check(assert, voices) {
   for (let i=0;i<30;i++) updateDrops(1/60);
   assert.ok(!enemies.includes(near) && !enemies.includes(second));
   assert.ok(enemies.includes(outside));
-  assert.equal(armored.hp,38-8);
+  assert.equal(armored.hp,types.captain.hp-8);
   assert.equal(upgrades,0);
 
   start();
@@ -286,7 +304,7 @@ export function check(assert, voices) {
   const straight={o:new T.Object3D(),speed:38,radius:0};
   straight.o.position.set(captain.o.position.x,1,leadZ);
   advanceBullet(straight,.1);
-  assert.equal(captain.hp,38);
+  assert.equal(captain.hp,types.captain.hp);
   assert.ok(guards.some(g=>g.hp===3));
 
   start();elapsed=27;fieldPatrol();

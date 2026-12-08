@@ -185,12 +185,12 @@ const markerMaterial = new T.MeshBasicMaterial({color:0xff572e,side:T.DoubleSide
 const types = {
   imp:     {name:'Snow imp', hp:1, size:.72, breach:5},
   shield:  {name:'Ice Shield Brute', hp:4, size:1.05, breach:5},
-  captain: {name:'Rime Captain', hp:38, size:2.25, breach:18},
+  captain: {name:'Rime Captain', volleyArmor:true, hp:82, size:2.25, breach:18},
   lobber:  {name:'Parcel Lobber', hp:14, size:1.6, breach:10},
-  pincer:  {name:'Frost Pincer', hp:3, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', hp:2, size:1, breach:3},
-  ace:     {name:'Bellwing Ace', hp:5, size:1.4, breach:5},
-  courier: {name:'Twin-Tail Courier', hp:6, size:1.45, breach:5},
+  pincer:  {name:'Frost Pincer', volleyArmor:true, hp:10, size:1.3, breach:5},
+  moth:    {name:'Ribbon Moth', volleyArmor:true, hp:6, size:1, breach:3},
+  ace:     {name:'Bellwing Ace', volleyArmor:true, hp:16, size:1.4, breach:5},
+  courier: {name:'Twin-Tail Courier', volleyArmor:true, hp:18, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', hp:1, size:.65, breach:0},
   boss:    {name:'Snowboss', hp:200, size:2.3, breach:45}
 };
@@ -227,6 +227,8 @@ function enemy(x,z,kind='imp') {
   const e = {o,kind,s:type.size,hp:type.hp,phase:snowSerial*1.73,
     tint:snowTints[snowSerial++ % snowTints.length]};
   if (kind !== 'imp') {
+    e.enteredAt=elapsed;
+    if (type.volleyArmor) e.hitVolleys=new WeakSet();
     o.add(enemyModel(kind)); scene.add(o);
     if (kind === 'lobber') e.cooldown = 1.5;
   }
@@ -242,7 +244,7 @@ function fieldPatrol() {
   const entries=kind==='moth' || kind==='pincer' ? [-1,1] : [side];
   for (const lane of entries) {
     const x=kind==='courier' ? -4*lane : kind==='ace' ? 0 : lane*1.8;
-    const unit=enemy(x,-23,kind);
+    const unit=enemy(x,-26,kind);
     Object.assign(unit,{age:0,entryX:x,side:lane,decoys:0});
   }
   report.event(elapsed,types[kind].name+' patrol enters');
@@ -550,6 +552,7 @@ const syncPellets=boxBatch(new T.MeshBasicMaterial({color:0xffffff}));
 const syncDebris=boxBatch(mat(0xffffff),true);
 function shoot() {
   lastVolley = elapsed;
+  const volley={};
   const speed = upgrades === 0 ? 12 : upgrades === 1 ? 24 : 38;
   for (const elf of team.children) {
     const bx=team.position.x+elf.position.x-.2;
@@ -559,15 +562,19 @@ function shoot() {
     o.scale.set(.057,.057,.26);
     bullets.push({
       o,
-      speed,
+      speed,volley,
       radius: upgrades < 3 ? 0 : 1.1 + .12 * (upgrades - 3)
     });
   }
   fireWeapon(upgrades, elapsed < rapidUntil);
 }
-function formation(rows,cols,z){for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)enemy((c-(cols-1)/2)*.72+(r%2)*.18,z-r*1.35)}
+function formation(rows,cols,z,center=0){
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++)
+    enemy(center+(c-(cols-1)/2)*.72+(r%2)*.18,z-r*1.35);
+}
 function popEnemy(i) {
   const e = enemies[i];
+  if (e.enteredAt!==undefined && e.kind!=='decoy') report.encounter(types[e.kind].name,elapsed-e.enteredAt,false);
   const finalBoss = e.kind === 'boss';
   burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
   if (finalBoss) bossDead=true;
@@ -577,8 +584,12 @@ function popEnemy(i) {
   kills += finalBoss ? 20 : 1;
   report.down++;
 }
-function damageMonster(index, damage=1) {
+function damageMonster(index, damage=1, volley) {
   const monster = enemies[index];
+  if (volley && monster.hitVolleys) {
+    if (monster.hitVolleys.has(volley)) damage *= .5;
+    else monster.hitVolleys.add(volley);
+  }
   const previous = monster.hp;
   monster.hp -= damage;
   if (monster.kind === 'shield' && previous > 1 && monster.hp <= 1) {
@@ -591,15 +602,15 @@ function damageMonster(index, damage=1) {
   }
   if (monster.hp <= 0) popEnemy(index);
 }
-function hitMonster(index, radius) {
+function hitMonster(index, radius, volley) {
   const target = enemies[index];
   const {x, z} = target.o.position;
-  damageMonster(index);
+  damageMonster(index,1,volley);
   if (!radius) return;
   for (let j = enemies.length - 1; j >= 0; j--) {
     const other = enemies[j];
     if (other !== target && Math.hypot(other.o.position.x - x, other.o.position.z - z) <= radius) {
-      damageMonster(j);
+      damageMonster(j,1,volley);
     }
   }
 }
@@ -646,7 +657,7 @@ function advanceBullet(bullet, dt) {
   }
   if (enemyIndex !== -1) {
     cue('impact');
-    hitMonster(enemyIndex, bullet.radius);
+    hitMonster(enemyIndex, bullet.radius, bullet.volley);
     return true;
   }
   return pos.z < -21;
@@ -714,7 +725,10 @@ function advanceGame(dt) {
 spawn-=dt;
 if(elapsed<SHIFT_SECONDS-6 && spawn<=0) {
   const wave=Math.floor(elapsed/WAVE_SECONDS);
-  formation(1,5+wave,-32);
+  // Middle-wave ranks sweep between adjacent files so camping the center
+  // leaves a flank exposed. Shots keep their original straight trajectory.
+  const center=elapsed>=25 && elapsed<65 ? 1.05*Math.sin((elapsed-25)*.95) : 0;
+  formation(1,5+wave,-32,center);
   spawn+=[.32,.22,.17][wave];
 }
 // Advance the existing clock proportionally so crossing a crew threshold
@@ -826,6 +840,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   if (e.o.position.z > 14) {
     const damage = types[e.kind].breach;
     report.breaches++;
+    if (e.enteredAt!==undefined) report.encounter(types[e.kind].name,elapsed-e.enteredAt,true);
     if (e.kind === 'captain' || e.kind === 'boss') report.event(elapsed,types[e.kind].name+' breached');
     burst(e.o.position.x, 13, 0xc95340);
     scene.remove(e.o);
