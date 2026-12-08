@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><base href="/enemy-review/"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Enemy silhouette review · Snowy Shift</title>
+<style>
+:root{color-scheme:dark;--ink:#f8efda;--muted:#b2c3bc;--accent:#edcb8f;--line:#405951;--bg:#142a29}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Arial,sans-serif}main{max-width:1250px;padding:40px clamp(16px,4vw,60px) 44px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line);padding-bottom:20px}h1,h2{font-family:Georgia,serif;line-height:1.08}h1{font-weight:normal;font-size:clamp(1.8rem,4vw,3.3rem);margin:0}h2{font-size:clamp(1.55rem,3.5vw,2.6rem);margin:29px 0 18px}select,button{font:inherit;color:var(--ink);border:1px solid #62766b;background:#223b37;border-radius:4px;padding:9px 12px}select{max-width:100%}button{cursor:pointer}button:hover{border-color:var(--accent)}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.comparison{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:0;min-width:0}figcaption{font-weight:bold;color:var(--accent);margin:0 0 8px}img,canvas{display:block;width:100%;height:100%;object-fit:contain}.stage{aspect-ratio:568/350;position:relative;background:#294041}.stage canvas{position:absolute;inset:0;touch-action:none;cursor:grab}.stage canvas:active{cursor:grabbing}.stage [hidden],[hidden]{display:none!important}.tools{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:18px}.tools a{color:var(--muted);text-underline-offset:3px}.note{margin:20px 0 0;max-width:74ch;color:var(--muted)}.status{color:var(--accent);font-size:14px}.key{margin:24px 0 0;color:var(--muted);font-size:14px}@media(max-width:730px){header{align-items:flex-start;flex-direction:column}.comparison{gap:7px}main{padding-top:22px}.stage{aspect-ratio:568/350}figcaption{font-size:.875rem}}@media(max-width:510px){.comparison{grid-template-columns:1fr;gap:16px}.stage{max-height:35vh;width:100%}h2{margin:20px 0 14px}}
+</style></head>
+<body><main><header><h1>Enemy silhouette review</h1><select id="choose" aria-label="Choose an enemy"></select></header>
+<h2 id="name"></h2>
+<div class="comparison"><figure><figcaption id="study-label">Original concept</figcaption><div class="stage"><img id="concept" alt=""></div></figure>
+<figure><figcaption>Revised 3D model</figcaption><div id="model-stage" class="stage"><img id="render" alt=""></div></figure></div>
+<div class="tools"><button id="rotate" type="button">Rotate model</button><button hidden id="reset" type="button">Return to study angle</button><a id="download" download>Download this model</a><a href="media/enemy-models.blend" download="Revised enemy models.blend">Editable collection</a></div>
+<p class="note" id="note"></p><p id="status" role="status" class="status"></p>
+</main><script type="module" src="review.js"></script></body></html>
