@@ -2,12 +2,30 @@ import os from 'node:os';import path from 'node:path';import {fileURLToPath,path
 import fs from 'node:fs';import assert from 'node:assert/strict';
 const nodes=new Map();function el(){return {textContent:'',innerHTML:'',hidden:false,style:{},children:[],clientWidth:450,clientHeight:640,addEventListener(){},setAttribute(){},querySelector(){return el()},getBoundingClientRect(){return {left:0,top:0,width:450,height:640}},getContext(){return new Proxy({},{get:(_,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}})}}}
 globalThis.document={getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={addEventListener(){}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
+const voices=[];
+globalThis.Audio=class {
+  constructor(url){this.url=url;this.paused=true;voices.push(this)}
+  play(){this.paused=false;return Promise.resolve()}
+  pause(){this.paused=true}
+};
 const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
 s+=`
-export function check(assert) {
+export function check(assert, voices) {
+  assert.equal(soundOn,true);
+  assert.equal(voices.length,0);
+  $('start').onclick();
+  const music=voices.find(audio=>audio.loop);
+  assert.equal(music.paused,false);
+  $('sound').onclick();
+  assert.ok(voices.every(audio=>audio.paused));
+  $('sound').onclick();
+  assert.equal(music.paused,false);
+  $('sound').onclick();
+  assert.equal(soundOn,false);
+  assert.equal($('sound').textContent,'♪ OFF');
   start();
   assert.equal(count,1);assert.equal(enemies.length,70);
   assert.equal(new Set(enemies.map(e=>e.tint)).size,5);
@@ -55,6 +73,16 @@ export function check(assert) {
   assert.equal(state,'ended');
   assert.equal(hp,100);
 
+  // Pausing must not put an artificial stall in the next five-second window.
+  start();
+  const t=Math.ceil(last);
+  frame(t);frame(t+16);frame(t+76);
+  pause();frame(t+800);pause();frame(t+900);frame(t+916);
+  assert.equal(report.frames,3);
+  assert.equal(report.slowFrames,1);
+  assert.equal(report.frameMillis,92);
+  assert.match(currentReport(),/avg FPS/);
+
   // A finishing shot on the contact frame saves the last elf.
   start();
   team.position.x = xTarget = 4.6;
@@ -86,12 +114,25 @@ export function check(assert) {
   step();
   assert.equal(count,9);
   assert.equal(protectedUntil,elapsed+.25);
+  const peakGlow=crewPaint.emissiveIntensity;
+  assert.ok(peakGlow>1);
+  assert.ok(team.children.every(elf=>elf.material===crewPaint));
+  assert.equal(actor('santa').material.emissive.getHex(),0);
   for (let i=0;i<14;i++) step();
+  assert.ok(crewPaint.emissiveIntensity>0 && crewPaint.emissiveIntensity<peakGlow);
   assert.equal(count,9);
   update(.017);
   assert.equal(count,8);
   start();
   assert.equal(protectedUntil,0);
+  assert.equal(crewPaint.emissiveIntensity,0);
+  recruit();
+  enemy(0,9.85);
+  shot=10;step();
+  assert.ok(crewPaint.emissiveIntensity>0);
+  for(let i=0;i<16;i++) step();
+  assert.equal(crewPaint.emissiveIntensity,0);
+  start();
   recruit();
   const member=team.children[1];
   poseCrew(.016,0);
@@ -258,4 +299,4 @@ export function check(assert) {
   return {idle,active};
 }
 `;
-const temp=fs.mkdtempSync(path.join(os.tmpdir(),'snowball-test-'));try{const modulePath=path.join(temp,'game.mjs');fs.writeFileSync(modulePath,s);const m=await import(pathToFileURL(modulePath));console.log(JSON.stringify(m.check(assert),null,2));}finally{fs.rmSync(temp,{recursive:true,force:true})}
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'snowball-test-'));try{const modulePath=path.join(temp,'game.mjs');fs.writeFileSync(modulePath,s);const m=await import(pathToFileURL(modulePath));console.log(JSON.stringify(m.check(assert,voices),null,2));}finally{fs.rmSync(temp,{recursive:true,force:true})}

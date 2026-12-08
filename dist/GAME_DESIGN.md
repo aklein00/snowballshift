@@ -26,7 +26,7 @@ The Lantern Shift takes place at night. Amber lamps line a snowy timber bridge u
 | Flurry Fury | 40–80 s | Six-column formations, tougher enemies and faster reinforcements |
 | The Big Freeze | 80–120 s | Seven-column flood and a Snowboss that takes 200 hits |
 
-Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Optional synthesized audio starts muted. Best score persists in browser storage when available.
+Conveyor jams and repair controls are removed from the current prototype. Keep the belts moving while the combat loop is being tuned. Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. Music and effects are on when the shift starts. Use the sound button to mute them. Best score persists in browser storage when available.
 
 Score = 10 × melted enemies + 5 × surviving elves + 20 × blaster level + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.
 

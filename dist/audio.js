@@ -12,7 +12,7 @@ const weaponShots = ['shot', 'shot-fast', 'shot-fastest', 'shot-splash', 'shot-w
 let shotVoice = 0;
 let alternateImpact = false;
 const assets = new Map();
-let enabled = false;
+export let soundOn = true;
 let running = false;
 function clip(name, voice = 0) {
   const key = voice ? name + voice : name;
@@ -24,19 +24,16 @@ function clip(name, voice = 0) {
   return assets.get(key);
 }
 function syncMusic() {
-  if (!assets.has(score) && !(enabled && running)) return;
+  if (!assets.has(score) && !(soundOn && running)) return;
   const music=clip(score);
   music.loop=true;
   music.volume=.32;
-  if (enabled && running) music.play().catch(()=>{});
+  if (soundOn && running) music.play().catch(()=>{});
   else music.pause();
 }
 export function soundEnabled(value) {
-  enabled=value;
-  if (enabled) {
-    for (const name of Object.keys(cueVolume)) clip(name);
-    for (const name of weaponShots) clip(name);
-  } else {
+  soundOn=value;
+  if (!soundOn) {
     for (const audio of assets.values()) audio.pause();
   }
   syncMusic();
@@ -51,7 +48,7 @@ export function playing(value, restart = false) {
   syncMusic();
 }
 export function cue(name) {
-  if (!enabled) return;
+  if (!soundOn) return;
   const interval = minInterval[name];
   if (interval) {
     const now = performance.now();
@@ -70,7 +67,7 @@ export function cue(name) {
 }
 
 export function fireWeapon(upgrades, rapid) {
-  if (!enabled) return;
+  if (!soundOn) return;
   const name = weaponShots[Math.min(upgrades, weaponShots.length - 1)];
   const audio = clip(name, shotVoice);
   shotVoice = (shotVoice + 1) % 3;

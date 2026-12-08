@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {cue,fireWeapon,playing,soundEnabled} from './audio.js';
+import {cue,fireWeapon,playing,soundEnabled,soundOn} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 const $=id=>document.getElementById(id),stage=$('stage');
@@ -34,10 +34,22 @@ const SHIFT_SECONDS = 3 * WAVE_SECONDS;
 const CONTACT_GRACE = .25;
 const FLINCH_LEAD = .075;
 let protectedUntil = 0;
+let measureNextFrame = false;
 let lastVolley = -1;
+let crewPaint;
+function showContactGrace() {
+  const remaining = Math.max(0, protectedUntil - elapsed) / CONTACT_GRACE;
+  crewPaint.emissiveIntensity = remaining > 0 ? .3 + 1.8 * remaining : 0;
+}
 function elf(slot) {
   const kind = slot % 3 === 1 ? 'loader' : 'foreman';
   const model = actor(kind,Math.min(upgrades + 1,3));
+  if (!crewPaint) {
+    crewPaint = model.material.clone();
+    crewPaint.emissive.setHex(0xbceaff);
+    crewPaint.emissiveIntensity = 0;
+  }
+  model.material = crewPaint;
   model.rotation.y = Math.PI;
   model.scale.setScalar(.83);
   model.position.set(columns[slot % 5] * .67, 0, Math.floor(slot / 5) * .7);
@@ -50,7 +62,7 @@ function elf(slot) {
   model.castShadow = true;
   team.add(model);
 }
-let state='ready',count=1,upgrades=0,hp=100,kills=0,elapsed=0,xTarget=0,shot=0,spawn=0,gateTimer=0,bossSpawned=false,bossDead=false,toastT=0,best=0,sound=false;
+let state='ready',count=1,upgrades=0,hp=100,kills=0,elapsed=0,xTarget=0,shot=0,spawn=0,gateTimer=0,bossSpawned=false,bossDead=false,toastT=0,best=0;
 try{best=Number(localStorage.getItem('snowball-best'))||0}catch{}$('best').textContent=best||'—';
 const enemies=[],gates=[],bullets=[],particles=[];const keys={};
 let report = new RunReport();
@@ -115,7 +127,15 @@ function hitCrew(position, halfWidth, halfDepth, hazard, round=false, limit=Infi
   return lost;
 }
 recruit();
-function toast(t){$('toast').textContent=t;toastT=2}function burst(x,z,c,n=8){for(let i=0;i<n;i++){let p=mesh(box,c,x,1,z,.16);particles.push({o:p,vx:(Math.random()-.5)*7,vy:Math.random()*5+2,vz:(Math.random()-.5)*7,life:.65})}}
+function toast(t){$('toast').textContent=t;toastT=2}
+function burst(x,z,color,n=8) {
+  for (let i=0;i<n;i++) {
+    const o=new T.Object3D();
+    o.position.set(x,1,z);
+    o.scale.setScalar(.16);
+    particles.push({o,color,vx:(Math.random()-.5)*7,vy:Math.random()*5+2,vz:(Math.random()-.5)*7,life:.65});
+  }
+}
 const sparkMaterial = new T.MeshBasicMaterial({color:0xffe9a8, toneMapped:false});
 const flashTexture = document.createElement('canvas');
 flashTexture.width = flashTexture.height = 32;
@@ -394,25 +414,59 @@ function gate(x,z,type) {
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
-function finish(win){state='ended';outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
-function start(){report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
+function finish(win){state='ended';protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
+function start(){measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;
-frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;lastVolley=-1;
+frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
-function pause(){if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
-$('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'Disable sound':'Enable sound');soundEnabled(sound);if(sound)cue('ui-select')};
+function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
+$('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};$('sound').onclick=()=>{
+  soundEnabled(!soundOn);
+  $('sound').textContent=soundOn?'♪ ON':'♪ OFF';
+  $('sound').setAttribute('aria-label',soundOn?'Disable sound':'Enable sound');
+  if(soundOn) cue('ui-select');
+};
 window.addEventListener('keydown',e=>{if($('doc').open)return;if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key.toLowerCase()==='p'||e.key===' ')pause();});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')pause()});
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();let dragging=false;function move(e){const r=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);if(ray.ray.intersectPlane(plane,hit))xTarget=T.MathUtils.clamp(hit.x,-5.5,5.5)}$('game').addEventListener('pointerdown',e=>{dragging=true;$('game').setPointerCapture(e.pointerId);move(e)});$('game').addEventListener('pointermove',e=>{if(dragging)move(e)});$('game').addEventListener('pointerup',()=>dragging=false);$('game').addEventListener('pointercancel',()=>dragging=false);
-const pelletMaterial=new T.MeshBasicMaterial({color:0xffffff});
+// Keep collisions and motion per object, but submit identical boxes together.
+function boxBatch(material, debris=false) {
+  let batch;
+  return items => {
+    if (!batch || items.length > batch.instanceMatrix.count) {
+      const capacity = Math.max(128, T.MathUtils.ceilPowerOfTwo(items.length));
+      if (batch) { batch.removeFromParent(); batch.dispose(); }
+      batch = new T.InstancedMesh(box,material,capacity);
+      batch.frustumCulled = false;
+      batch.castShadow = batch.receiveShadow = debris;
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      scene.add(batch);
+    }
+    let n=0;
+    for (const item of items) {
+      // Elf-loss glows and sparks use their own materials and shrink over time.
+      if (debris && item.color === undefined) continue;
+      item.o.updateMatrix();
+      batch.setMatrixAt(n,item.o.matrix);
+      if (debris) batch.setColorAt(n,tint.setHex(item.color));
+      n++;
+    }
+    batch.count = n;
+    batch.visible = n>0;
+    batch.instanceMatrix.needsUpdate = true;
+    if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+  };
+}
+const syncPellets=boxBatch(new T.MeshBasicMaterial({color:0xffffff}));
+const syncDebris=boxBatch(mat(0xffffff),true);
 function shoot() {
   lastVolley = elapsed;
   const speed = upgrades === 0 ? 12 : upgrades === 1 ? 24 : 38;
   for (const elf of team.children) {
     const bx=team.position.x+elf.position.x-.2;
     const bz=team.position.z+elf.position.z-.7;
-    const size=.057;
-    const o=mesh(box,0xffffff,bx,elf.position.y+elf.userData.shotHeight-.18*elf.morphTargetInfluences[0],bz,size,size,.26);
-    o.material=pelletMaterial;o.castShadow=false;
+    const o=new T.Object3D();
+    o.position.set(bx,elf.position.y+elf.userData.shotHeight-.18*elf.morphTargetInfluences[0],bz);
+    o.scale.set(.057,.057,.26);
     bullets.push({
       o,
       speed,
@@ -530,6 +584,7 @@ function anticipate(pos, vx, vz, width, depth, crewVx) {
   }
 }
 function poseCrew(dt, crewVx) {
+  showContactGrace();
   if (elapsed >= protectedUntil) {
     for (const e of enemies) {
       anticipate(e.o.position,e.vx||0,e.speed||0,e.s*.6,e.s*.7,crewVx);
@@ -625,7 +680,6 @@ for(let i=gates.length-1;i>=0;i--) {
 }
 for (let i = bullets.length - 1; i >= 0; i--) {
   if (advanceBullet(bullets[i], dt)) {
-    scene.remove(bullets[i].o);
     bullets.splice(i, 1);
   }
 }
@@ -677,7 +731,36 @@ for (let i = enemies.length - 1; i >= 0; i--) {
 }
 poseCrew(dt,crewVx);
 hud();if(elapsed>=SHIFT_SECONDS)finish(bossDead&&hp>0)}
-let last=performance.now();function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.04);last=now;if(state==='playing')update(dt);if(state!=='paused'){for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;if(p.shrink)p.o.scale.setScalar(Math.max(0,p.life*p.shrink));p.vy-=dt*12;p.o.position.x+=p.vx*dt;p.o.position.y+=p.vy*dt;p.o.position.z+=p.vz*dt;if(p.life<=0){scene.remove(p.o);particles.splice(i,1)}}if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').textContent=''}}syncCrowd();renderer.render(scene,camera)}requestAnimationFrame(frame);
+let last=performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const milliseconds=now-last;
+  const dt=Math.min(milliseconds/1000,.04);
+  last=now;
+  if (state==='playing') {
+    if (measureNextFrame) report.frame(milliseconds);
+    measureNextFrame=true;
+    update(dt);
+  }
+  if (state!=='paused') {
+    for (let i=particles.length-1;i>=0;i--) {
+      const p=particles[i];
+      p.life-=dt;
+      if(p.shrink) p.o.scale.setScalar(Math.max(0,p.life*p.shrink));
+      p.vy-=dt*12;
+      p.o.position.x+=p.vx*dt;
+      p.o.position.y+=p.vy*dt;
+      p.o.position.z+=p.vz*dt;
+      if(p.life<=0) {p.o.removeFromParent();particles.splice(i,1);}
+    }
+    if(toastT>0) {toastT-=dt;if(toastT<=0)$('toast').textContent='';}
+  }
+  syncCrowd();
+  syncPellets(bullets);
+  syncDebris(particles);
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(frame);
 function resize() {
   renderer.setSize(stage.clientWidth,stage.clientHeight,false);
   camera.aspect = stage.clientWidth / stage.clientHeight;
