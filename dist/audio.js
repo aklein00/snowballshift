@@ -2,10 +2,11 @@ const score = 'snowbound-warcarol';
 const cueVolume = {
   shot: .25, impact: .16, 'impact-alt': .16, recruit: .43,
   'shield-break': .33, bell: .43, 'workshop-breach': .39,
+  'elf-loss-1': .38, 'elf-loss-3': .38, 'elf-loss-4': .38,
   breach: .28, unlock: .37, victory: .48, loss: .42,
   'ui-confirm': .23, 'ui-select': .17, 'ui-soft': .15, 'ui-open': .17,
 };
-const minInterval = {impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240};
+const minInterval = {'elf-loss': 300, impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240};
 const lastPlayed = new Map();
 const weaponShots = ['shot', 'shot-fast', 'shot-fastest', 'shot-splash', 'shot-wide'];
 let shotVoice = 0;
@@ -56,6 +57,10 @@ export function cue(name) {
     const now = performance.now();
     if (now - (lastPlayed.get(name) ?? -Infinity) < interval) return;
     lastPlayed.set(name, now);
+  }
+  if (name === 'elf-loss') {
+    const roll = Math.random();
+    name = roll < .90 ? 'elf-loss-1' : roll < .95 ? 'elf-loss-3' : 'elf-loss-4';
   }
   if (name === 'impact') {
     if (alternateImpact) name = 'impact-alt';

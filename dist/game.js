@@ -100,7 +100,7 @@ function hitCrew(position, halfWidth, halfDepth, hazard, round=false, limit=Infi
     count = team.children.length;
     $('squad').textContent = count;
     toast(hazard + ' hit · −' + lost + ' crew');
-    cue('breach');
+    cue('elf-loss');
   }
 }
 recruit();
