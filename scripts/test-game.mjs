@@ -321,8 +321,28 @@ export function check(assert, voices) {
   assert.ok(!drops.length && !boulders.length && !pulses.length);
 
   // The extra pair cadence is limited to the middle window and large crews.
-  assert.deepEqual([9,10,11,12,25].map(n=>flankInterval(30,n)),[7,4.25,4.25,3,3]);
+  assert.deepEqual([9,10,11,12,14,15,25].map(n=>flankInterval(30,n)),[7,4.25,4.25,3,3,2,2]);
   assert.deepEqual([24.99,25,64.99,65].map(t=>flankInterval(t,12)),[7,3,3,6]);
+  assert.deepEqual([14.99,15,49.99,50,65].map(t=>flankInterval(t,15)),[7,2,2,3,6]);
+  // Cross both sides of the threshold halfway through a reinforcement cycle.
+  start();elapsed=30;spawn=shot=gateTimer=20;flankTimer=0;
+  while(gates.length)clearGate(0);
+  while(count<15)recruit();
+  const flankers=()=>enemies.filter(e=>e.canThrow!==undefined).length;
+  step();assert.equal(flankers(),2);
+  for(let i=0;i<60;i++)step();
+  hitCrew(team.position,.01,.01,'test',false,1);
+  assert.equal(count,14);
+  protectedUntil=elapsed+10; // Keep stray hits from changing the controlled crew sizes.
+  for(let i=0;i<80;i++)step();
+  assert.equal(flankers(),2);
+  for(let i=0;i<12;i++)step();
+  assert.equal(flankers(),4);
+  recruit();assert.equal(count,15);
+  for(let i=0;i<110;i++)step();
+  assert.equal(flankers(),4);
+  for(let i=0;i<12;i++)step();
+  assert.equal(flankers(),6);
   start();elapsed=22;spawn=shot=10;step();
   const captain=enemies.find(e=>e.kind==='captain');
   assert.equal(enemies.filter(e=>e.kind==='shield').length,2); // Only the scheduled pair.
