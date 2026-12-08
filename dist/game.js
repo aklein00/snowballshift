@@ -427,6 +427,7 @@ function updateAceRounds(dt) {
   }
 }
 function flankInterval(time,crew) {
+  if (time>=15 && time<50 && crew>=15) return 2;
   if (time>=25 && time<65 && crew>=10) return crew>=12 ? 3 : 4.25;
   return 7-Math.floor(time/WAVE_SECONDS);
 }
