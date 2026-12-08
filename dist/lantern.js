@@ -24,13 +24,31 @@ export function bake(group) {
   return geometry;
 }
 
+// Both crew assets are static meshes. A foot-anchored crouch folds the knees
+// forward and settles the hips back, keeping the pack and blaster with the torso.
+function crewGeometry(group) {
+  const geometry = bake(group);
+  const vertices = geometry.attributes.position;
+  const offsets = new Float32Array(vertices.count * 3);
+  for (let i = 0; i < vertices.count; i++) {
+    const y = vertices.getY(i);
+    const hips = T.MathUtils.smoothstep(y,.14,1.2);
+    const knee = T.MathUtils.smoothstep(y,.12,.58) * (1-T.MathUtils.smoothstep(y,.58,1.18));
+    offsets[3*i+1] = -.26 * hips;
+    offsets[3*i+2] = .19 * knee - .13 * hips + .08 * T.MathUtils.smoothstep(y,1.2,2.1);
+  }
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = [new T.Float32BufferAttribute(offsets,3)];
+  return geometry;
+}
+
 const paint = new T.MeshStandardMaterial({vertexColors:true, roughness:1});
 const models = new Map();
 const crewModels = new Map();
 export function actor(kind,tier=1) {
   if (crewModels.has(kind)) return new T.Mesh(crewModels.get(kind), paint);
   const key=kind+tier;
-  if (!models.has(key)) models.set(key, bake(buildModel(kind,tier)));
+  if (!models.has(key)) models.set(key, (kind === 'foreman' || kind === 'loader' ? crewGeometry : bake)(buildModel(kind,tier)));
   return new T.Mesh(models.get(key), paint);
 }
 
@@ -96,8 +114,8 @@ export async function lanternBridge(scene, renderer) {
     loader.loadAsync(new URL('./art/models/elf-foreman.glb',import.meta.url).href),
     loader.loadAsync(new URL('./art/models/red-elf.glb',import.meta.url).href)
   ]);
-  crewModels.set('foreman', bake(foreman.scene));
-  crewModels.set('loader', bake(snowLoader.scene));
+  crewModels.set('foreman', crewGeometry(foreman.scene));
+  crewModels.set('loader', crewGeometry(snowLoader.scene));
   const landscape = file.scene.getObjectByName('Landscape');
   landscape.position.set(0,-.055,bridgeOffsetZ);
   file.scene.traverse(part => {
@@ -142,8 +160,10 @@ export async function lanternBridge(scene, renderer) {
     scene.add(light);
   }
   const santa = actor('santa');
-  santa.scale.setScalar(.92);
-  santa.position.set(8.55,7.08,-6.89);
+  santa.name = 'Santa on the watchtower balcony';
+  santa.scale.set(1.32,1.06,1.12);
+  santa.position.set(8.25,7.06,-6.86);
+  santa.rotation.y = -.4;
   scene.add(santa);
   return {crew:file.scene.getObjectByName('CrewPortal'),crate:file.scene.getObjectByName('SupplyPortal')};
 }
