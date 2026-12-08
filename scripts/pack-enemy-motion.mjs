@@ -25,6 +25,7 @@ const loader = new GLTFLoader();
 const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1});
 const result = new T.Group();
 const v = new T.Vector3();
+const level = new T.Quaternion();
 function bakePose(scene, scale) {
   const pieces = [];
   scene.updateMatrixWorld(true);
@@ -80,6 +81,9 @@ for (const [kind,[title,scale,travelNode]] of Object.entries(models)) {
       action.paused=false;
       mixer.setTime(frame/24);
       if (travel) {travel.position.x=0;travel.position.z=0;}
+      // The solo Moth glides sideways. Preserve its full wing and streamer
+      // motion while keeping the thorax nearly level during the dodge.
+      if (kind==='moth') travel.quaternion.slerp(level,.78);
       if (shield) {
         shield.visible=state==='shield';
         for(const chip of chips) chip.visible=state==='shieldless' && frame<59;

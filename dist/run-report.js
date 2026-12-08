@@ -59,7 +59,7 @@ export class RunReport {
       const mean=t.seconds/(t.defeated+t.breached);
       return name+' '+mean.toFixed(1)+'s ('+t.defeated+' defeated, '+t.breached+' breached)';
     });
-    return ['Snowy Shift v0.16 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+    return ['Snowy Shift v0.17 | ' + outcome + ' at ' + time.toFixed(1) + 's',
       'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms',
       ...rows, 'Special enemies, average time from entry to defeat or breach: '+(lifetimes.join(' / ') || 'none'),
       'Events: ' + (this.events.join(' / ') || 'none')].join('\n');

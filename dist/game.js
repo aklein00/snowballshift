@@ -262,6 +262,7 @@ function enemy(x,z,kind='imp') {
     poseRate:1+((serial%5)-2)*.012,releasedAt:-Infinity,
     tint:snowTints[snowSerial++ % snowTints.length]};
   if (kind !== 'imp') {
+    if (type.flying) e.steering=new T.Euler();
     if (kind==='shield') e.shieldHits=0;
     if (type.volleyArmor) e.hitVolleys=new WeakSet();
     const model=enemyModel(kind);
@@ -276,7 +277,7 @@ function enemy(x,z,kind='imp') {
       healthLayer.appendChild(e.bar);
     }
     if (kind==='ace') {e.gunTimer=.7;e.burstLeft=0;}
-    if (kind==='moth') {e.rollTime=0;e.evadeAfter=0;e.weave=0;}
+    if (kind==='moth') {e.evadeAfter=0;e.dodgeX=x;}
     if (kind === 'lobber') e.cooldown = 1.5;
     model.geometry=enemyPose(e,elapsed);
   }
@@ -289,7 +290,8 @@ function fieldPatrol() {
   if (elapsed<time+cycle*36 || elapsed>=SHIFT_SECONDS-12) return;
   nextPatrol++;
   const side=cycle%2 ? -1 : 1;
-  const entries=kind==='moth' || kind==='pincer' ? [-1,1] : [side];
+  if (kind==='moth' && enemies.some(e=>e.kind==='moth')) return;
+  const entries=kind==='pincer' ? [-1,1] : [side];
   for (const lane of entries) {
     const x=kind==='courier' ? -4*lane : kind==='ace' ? 0 : lane*1.8;
     const unit=enemy(x,-26,kind);
@@ -310,7 +312,7 @@ function movePatrol(e, dt) {
   } else if (e.kind==='courier') {
     pos.x=e.side*Math.min(4,-4+e.age*1.2);
     pos.y=2.1;
-    e.o.rotation.y=e.side*.23;
+    e.steering.y=e.side*.23;
     if (e.decoys<2 && pos.z>=-12+e.decoys*8) {
       const d=enemy(pos.x,pos.z-.7,'decoy');
       Object.assign(d,{age:0,entryX:pos.x,side:e.decoys ? -1 : 1});
@@ -323,6 +325,14 @@ function movePatrol(e, dt) {
     pos.x=T.MathUtils.clamp(e.entryX+e.side*.9*e.age,-5.3,5.3);
     pos.y=1.75;
   }
+  if (e.steering) {
+    // Hold the visible bank while the flight path and steering keep advancing.
+    const tick=flightPoseTime(e);
+    if (tick!==e.bankTick) {
+      e.bankTick=tick;
+      e.o.rotation.copy(e.steering);
+    }
+  }
   if ((e.kind==='courier' || e.kind==='decoy') && !e.bombDropped && pos.z>=3) {
     dropFlybyBomb(e);
     e.bombDropped=true;
@@ -334,39 +344,38 @@ function flightPoseTime(e) {
 }
 function moveMoth(e,dt) {
   const p=e.o.position;
+  const oldX=p.x;
   if (p.z>=3) {
-    // Commit to the workshop approach, giving the crew a final clean shot.
     p.x=T.MathUtils.damp(p.x,0,3,dt);
     p.y=Math.max(.1,1.65*(14-p.z)/11);
-    e.o.rotation.set(.48,0,0);
-    return;
-  }
-  if (e.age>=e.evadeAfter) {
-    const incoming=bullets.find(b=>{
-      const dz=b.o.position.z-p.z;
-      return dz>0 && dz<.48*(b.speed+(e.speed??5)) && Math.abs(b.o.position.x-p.x)<.72;
-    });
-    if (incoming) {
-      const dx=p.x-incoming.o.position.x;
-      e.rollDir=Math.abs(dx)<.12 ? e.side : Math.sign(dx);
-      if (Math.abs(p.x+1.7*e.rollDir)>5) e.rollDir*=-1;
-      e.rollFrom=e.weave;
-      e.rollTime=.38;
-      e.evadeAfter=e.age+1.05;
+    e.steering.x=T.MathUtils.damp(e.steering.x,.48,4,dt);
+  } else {
+    const diagonal=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
+    if (e.age>=e.evadeAfter) {
+      let soonest=.58, threat=null;
+      for (const b of bullets) {
+        const pos=b.o.position;
+        const arrival=(pos.z-p.z)/(b.speed+(e.speed??5));
+        if (arrival>0 && arrival<soonest && Math.abs(pos.x-p.x)<.8) {
+          soonest=arrival;
+          threat=pos;
+        }
+      }
+      if (threat) {
+        const dx=p.x-threat.x;
+        let side=Math.abs(dx)<.12 ? e.side : Math.sign(dx);
+        if (Math.abs(threat.x+1.45*side)>5.2) side*=-1;
+        e.dodgeX=threat.x+1.45*side;
+        e.evadeAfter=e.age+.85;
+      }
     }
+    const target=e.age<e.evadeAfter ? e.dodgeX : diagonal;
+    const shift=T.MathUtils.damp(p.x,target,4,dt)-p.x;
+    p.x+=T.MathUtils.clamp(shift,-3.6*dt,3.6*dt);
+    p.y=1.45+.09*Math.sin(3*flightPoseTime(e));
   }
-  const diagonal=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
-  const beat=(e.age+.45*(1+e.side))%3.1;
-  let bank=.24*Math.sin(6*e.age)+e.side*2*Math.PI*T.MathUtils.smoothstep(beat,.25,.98);
-  if (e.rollTime>0) {
-    e.rollTime=Math.max(0,e.rollTime-dt);
-    const turn=T.MathUtils.smoothstep(1-e.rollTime/.38,0,1);
-    e.weave=e.rollFrom+1.7*e.rollDir*turn;
-    bank+=e.rollDir*2*Math.PI*turn;
-  } else e.weave=T.MathUtils.damp(e.weave,0,1.5,dt);
-  p.x=T.MathUtils.clamp(diagonal+e.weave,-5.2,5.2);
-  p.y=1.45+.22*Math.sin(6*flightPoseTime(e));
-  e.o.rotation.z=bank;
+  const bank=T.MathUtils.clamp(-(p.x-oldX)/Math.max(dt,.001)*.04,-.14,.14);
+  e.steering.z=T.MathUtils.damp(e.steering.z,bank,5,dt);
 }
 const aceRounds=[];
 const tracerMaterial=new T.MeshBasicMaterial({color:0xffc764,toneMapped:false});
@@ -401,12 +410,12 @@ function moveAce(e,dt) {
     const t=T.MathUtils.clamp((pos.z-e.diveStart.z)/distance,0,1);
     pos.x=T.MathUtils.lerp(e.diveStart.x,e.diveTarget.x,t);
     pos.y=2.25*(1-t);
-    e.o.rotation.set(.4,Math.atan2(e.diveTarget.x-e.diveStart.x,e.diveTarget.z-e.diveStart.z),0);
+    e.steering.set(.4,Math.atan2(e.diveTarget.x-e.diveStart.x,e.diveTarget.z-e.diveStart.z),0);
     return;
   }
   pos.x=e.side*3.9*Math.sin(1.05*e.age);
   pos.y=2.25+.18*Math.cos(2.1*flightPoseTime(e));
-  e.o.rotation.z=-e.side*.48*Math.cos(1.05*e.age);
+  e.steering.z=-e.side*.48*Math.cos(1.05*e.age);
   e.gunTimer-=dt;
   if (e.gunTimer>0) return;
   if (!e.burstLeft) {e.burstLeft=5;e.aim=aimAtCrew();}
@@ -1016,19 +1025,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   e.speed=speed;
   e.o.position.z += dt * speed;
   if (e.kind === 'captain') e.o.position.x = 3*Math.sin((elapsed-22)*.85);
-  if (e.age!==undefined) {
-    movePatrol(e,dt);
-    if (types[e.kind].flying) {
-      // Sample the maneuver's bank and pitch as held poses. Lane travel and
-      // collision positions still advance on every simulation tick.
-      const tick=flightPoseTime(e);
-      if (tick!==e.bankTick) {
-        e.bankTick=tick;
-        e.heldBank ??= new T.Euler();
-        e.heldBank.copy(e.o.rotation);
-      } else e.o.rotation.copy(e.heldBank);
-    }
-  }
+  if (e.age!==undefined) movePatrol(e,dt);
   if (e.kind!=='imp') e.o.children[0].geometry=enemyPose(e,elapsed);
   if (e.diveTarget && e.o.position.z>=e.diveTarget.z) {
     const {x,z}=e.diveTarget;
