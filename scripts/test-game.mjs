@@ -9,10 +9,15 @@ globalThis.Audio=class {
   pause(){this.paused=true}
 };
 import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
-import {registerFieldGuide} from '../dist/lantern.js';
-const packed=fs.readFileSync(new URL('../dist/art/models/field-guide-enemies.glb',import.meta.url));
+import {actor,registerEnemies} from '../dist/lantern.js';
+const packed=fs.readFileSync(new URL('../dist/art/models/enemy-roster.glb',import.meta.url));
 const guide=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
-registerFieldGuide(guide.scene);
+registerEnemies(guide.scene);
+const roster=['imp','shield','unshielded','boss','captain','lobber','pincer','moth','ace','courier'];
+for (const kind of roster) {
+  assert.equal(actor(kind).geometry,guide.scene.getObjectByName(kind)?.geometry);
+}
+assert.equal(new Set(roster.map(kind=>actor(kind).geometry)).size,roster.length);
 const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
@@ -199,9 +204,14 @@ export function check(assert, voices) {
   assert.match(currentReport(),/Bellwing Ace 4.0s .1 defeated, 0 breached/);
   start();
   const shield = enemy(0,0,'shield');
-  for (let hit = 0; hit < 3; hit++) damageMonster(enemies.indexOf(shield));
+  const armorMesh = shield.o.children[0];
+  assert.equal(armorMesh.geometry,actor('shield').geometry);
+  for (let hit = 0; hit < 2; hit++) damageMonster(enemies.indexOf(shield));
+  assert.equal(armorMesh.geometry,actor('shield').geometry);
+  damageMonster(enemies.indexOf(shield));
   assert.equal(shield.hp,1);
-  assert.equal(shield.o.children[0].geometry,actor('unshielded').geometry);
+  assert.equal(shield.o.children[0],armorMesh);
+  assert.equal(armorMesh.geometry,actor('unshielded').geometry);
   damageMonster(enemies.indexOf(shield));
   assert.ok(!enemies.includes(shield));
 
