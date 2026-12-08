@@ -3,7 +3,7 @@ import {cue,fireWeapon,playing,soundEnabled,soundOn} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 const $=id=>document.getElementById(id),stage=$('stage');
-const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
+const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(39,1,.1,420);
 positionBridgeCamera(camera);
@@ -174,6 +174,11 @@ const tint = new T.Color();
 let snowSerial = 0;
 let flankTimer = 6;
 let nextShields = 12, nextLobber = 32, captainSpawned = false;
+const guidePatrols = [
+  {kind:'pincer', time:27}, {kind:'moth', time:35},
+  {kind:'ace', time:44}, {kind:'courier', time:54}
+];
+let nextPatrol=0;
 const parcels = [];
 const markerGeometry = new T.RingGeometry(.88, 1.05, 32);
 const markerMaterial = new T.MeshBasicMaterial({color:0xff572e,side:T.DoubleSide});
@@ -182,6 +187,11 @@ const types = {
   shield:  {name:'Ice Shield Brute', hp:4, size:1.05, breach:5},
   captain: {name:'Rime Captain', hp:38, size:2.25, breach:18},
   lobber:  {name:'Parcel Lobber', hp:14, size:1.6, breach:10},
+  pincer:  {name:'Frost Pincer', hp:3, size:1.3, breach:5},
+  moth:    {name:'Ribbon Moth', hp:2, size:1, breach:3},
+  ace:     {name:'Bellwing Ace', hp:5, size:1.4, breach:5},
+  courier: {name:'Twin-Tail Courier', hp:6, size:1.45, breach:5},
+  decoy:   {name:'Courier decoy', hp:1, size:.65, breach:0},
   boss:    {name:'Snowboss', hp:200, size:2.3, breach:45}
 };
 function syncCrowd() {
@@ -196,6 +206,19 @@ function syncCrowd() {
   crowd.instanceMatrix.needsUpdate = true;
   if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
 }
+// Large enemies mark just their visible pixels. The later gate pass leaves
+// those pixels clear, including where a portal frame crosses the silhouette.
+const enemyPaint=actor('imp').material.clone();
+Object.assign(enemyPaint,{stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp});
+const decoyPaint=enemyPaint.clone();
+decoyPaint.color.setHex(0x82bbce);
+decoyPaint.emissive.setHex(0x326981);
+function enemyModel(kind) {
+  const model=actor(kind==='decoy'?'courier':kind);
+  model.material=kind==='decoy'?decoyPaint:enemyPaint;
+  model.renderOrder=1;
+  return model;
+}
 function enemy(x,z,kind='imp') {
   const type = types[kind];
   const o = new T.Group();
@@ -204,11 +227,59 @@ function enemy(x,z,kind='imp') {
   const e = {o,kind,s:type.size,hp:type.hp,phase:snowSerial*1.73,
     tint:snowTints[snowSerial++ % snowTints.length]};
   if (kind !== 'imp') {
-    o.add(actor(kind)); scene.add(o);
+    o.add(enemyModel(kind)); scene.add(o);
     if (kind === 'lobber') e.cooldown = 1.5;
   }
   enemies.push(e);
   return e;
+}
+function fieldPatrol() {
+  const cycle=Math.floor(nextPatrol/guidePatrols.length);
+  const {kind,time}=guidePatrols[nextPatrol%guidePatrols.length];
+  if (elapsed<time+cycle*36 || elapsed>=SHIFT_SECONDS-12) return;
+  nextPatrol++;
+  const side=cycle%2 ? -1 : 1;
+  const entries=kind==='moth' || kind==='pincer' ? [-1,1] : [side];
+  for (const lane of entries) {
+    const x=kind==='courier' ? -4*lane : kind==='ace' ? 0 : lane*1.8;
+    const unit=enemy(x,-23,kind);
+    Object.assign(unit,{age:0,entryX:x,side:lane,decoys:0});
+  }
+  report.event(elapsed,types[kind].name+' patrol enters');
+}
+function movePatrol(e, dt) {
+  const pos=e.o.position;
+  e.age+=dt;
+  if (e.kind==='pincer') {
+    // All members take the same sideways step, then hold their rank.
+    pos.x=e.entryX+1.25*T.MathUtils.clamp(2*Math.sin(1.8*e.age),-1,1);
+  } else if (e.kind==='moth') {
+    pos.x=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
+    pos.y=.55+.18*Math.sin(6*e.age);
+    e.o.rotation.z=e.side*.17*Math.sin(6*e.age);
+  } else if (e.kind==='ace') {
+    pos.x=e.side*3.9*Math.sin(1.05*e.age);
+    pos.y=1.15+.18*Math.cos(2.1*e.age);
+    e.o.rotation.z=-e.side*.48*Math.cos(1.05*e.age);
+  } else if (e.kind==='courier') {
+    pos.x=e.side*Math.min(4,-4+e.age*1.2);
+    pos.y=.95;
+    e.o.rotation.y=e.side*.23;
+    if (e.decoys<2 && e.age>=1.4+e.decoys*2.1) {
+      const d=enemy(pos.x,pos.z-.7,'decoy');
+      Object.assign(d,{age:0,entryX:pos.x,side:e.decoys ? -1 : 1});
+      d.o.scale.setScalar(.57);
+      d.o.position.y=.75;
+      e.decoys++;
+    }
+  } else if (e.kind==='decoy') {
+    pos.x=T.MathUtils.clamp(e.entryX+e.side*.7*e.age,-5.3,5.3);
+    pos.y=.75;
+  }
+}
+function flankInterval(time,crew) {
+  if (time>=25 && time<65 && crew>=10) return crew>=12 ? 3 : 4.25;
+  return 7-Math.floor(time/WAVE_SECONDS);
 }
 function launchParcel(vehicle) {
   const aim = team.children[Math.floor(team.children.length / 2)].position;
@@ -386,6 +457,24 @@ function updateFlankShots(dt) {
     if (count<before || pos.z>14) {scene.remove(shard.o); flankShots.splice(i,1);}
   }
 }
+const gateMaterials=new WeakMap();
+function maskGateMaterial(material) {
+  Object.assign(material,{stencilWrite:true,stencilWriteMask:0,stencilFunc:T.NotEqualStencilFunc,stencilRef:1});
+  return material;
+}
+function prepareGate(g) {
+  g.o.traverse(part=>{
+    if (!part.isMesh) return;
+    part.renderOrder=2;
+    if (part===g.sign) {
+      maskGateMaterial(part.material); // Each countdown has a private texture.
+    } else {
+      const source=part.material;
+      if (!gateMaterials.has(source)) gateMaterials.set(source,maskGateMaterial(source.clone()));
+      part.material=gateMaterials.get(source);
+    }
+  });
+}
 function gate(x,z,type) {
   const group=new T.Group();
   group.position.set(x,0,z);scene.add(group);
@@ -410,13 +499,14 @@ function gate(x,z,type) {
     }
     g.ice=ice; setGateIce(g,elapsed<frozenUntil);
   }
+  prepareGate(g);
   gates.push(g);
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
 function finish(win){state='ended';protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
 function start(){measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
-while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;
+while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
 function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
@@ -483,6 +573,7 @@ function popEnemy(i) {
   if (finalBoss) bossDead=true;
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   scene.remove(e.o); enemies.splice(i,1);
+  if (e.kind==='decoy') return;
   kills += finalBoss ? 20 : 1;
   report.down++;
 }
@@ -494,7 +585,7 @@ function damageMonster(index, damage=1) {
     cue('shield-break');
     if (monster.hp === 1) {
       monster.o.remove(monster.o.children[0]);
-      monster.o.add(actor('unshielded'));
+      monster.o.add(enemyModel('unshielded'));
       burst(monster.o.position.x,monster.o.position.z,0x73c6ef,6);
     }
   }
@@ -626,7 +717,10 @@ if(elapsed<SHIFT_SECONDS-6 && spawn<=0) {
   formation(1,5+wave,-32);
   spawn+=[.32,.22,.17][wave];
 }
-flankTimer -= dt;
+// Advance the existing clock proportionally so crossing a crew threshold
+// changes the cadence immediately without spawning a second pair at once.
+const baseInterval=7-Math.floor(elapsed/WAVE_SECONDS);
+flankTimer -= dt*baseInterval/flankInterval(elapsed,count);
 if (elapsed < SHIFT_SECONDS-6 && flankTimer <= 0) {
   // Side-lane pairs arrive wide enough to threaten a crew camping either reward.
   for (const side of [-1, 1]) {
@@ -634,7 +728,7 @@ if (elapsed < SHIFT_SECONDS-6 && flankTimer <= 0) {
     flanker.canThrow = elapsed > 10;
     enemy(side * 3.45, -29.4);
   }
-  flankTimer += 7 - Math.floor(elapsed / WAVE_SECONDS);
+  flankTimer += baseInterval;
 }
 gateTimer-=dt;
 if(gateTimer<=0 && elapsed<SHIFT_SECONDS-10) {
@@ -648,9 +742,16 @@ if (elapsed >= nextShields && elapsed < SHIFT_SECONDS-8) {
   nextShields += 8;
 }
 if (!captainSpawned && elapsed >= 22) {
-  captainSpawned=true; enemy(0,-19,'captain');
-  report.event(elapsed,'Rime Captain enters');
+  captainSpawned=true;
+  const captain=enemy(0,-26,'captain');
+  for (const offset of [-.65,.65]) {
+    const guard=enemy(offset,-24,'shield');
+    guard.captain=captain;
+    guard.offset=offset;
+  }
+  report.event(elapsed,'Rime Captain enters with two shield guards');
 }
+fieldPatrol();
 if (elapsed >= nextLobber && elapsed < SHIFT_SECONDS-12) {
   enemy(nextLobber % 32 === 0 ? -3.6 : 3.6,-19,'lobber');
   report.event(elapsed,'Parcel Lobber enters'); nextLobber += 16;
@@ -698,7 +799,8 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     if (count >= 5) throwIce(e);
   }
   let speed = 4.4 + elapsed * .016;
-  if (e.kind === 'boss' || e.kind === 'captain') speed = 2.8;
+  if (e.captain && e.captain.hp<=0) e.captain=null;
+  if (e.kind === 'boss' || e.kind === 'captain' || e.captain) speed = 2.8;
   if (e.kind === 'lobber') {
     speed = 2;
     e.cooldown -= dt;
@@ -709,6 +811,11 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   e.o.position.z += dt * speed;
   e.o.position.y = Math.abs(Math.sin(elapsed * 4 + e.phase)) * .12;
   if (e.kind === 'captain') e.o.position.x = 3*Math.sin((elapsed-22)*.85);
+  if (e.captain) e.o.position.x=3*Math.sin((elapsed-22)*.85)+e.offset;
+  if (e.age!==undefined) movePatrol(e,dt);
+  if (e.kind==='decoy' && (e.age>=3 || e.o.position.z>=8)) {
+    scene.remove(e.o); enemies.splice(i,1); continue;
+  }
   if (e.kind === 'boss') e.o.position.x = Math.sin(elapsed * .7) * 3.3;
   e.vx = dt>0 ? (e.o.position.x-oldX)/dt : 0;
   if (e.o.position.z > 8 && elapsed >= protectedUntil) {

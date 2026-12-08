@@ -8,8 +8,13 @@ globalThis.Audio=class {
   play(){this.paused=false;return Promise.resolve()}
   pause(){this.paused=true}
 };
+import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
+import {registerFieldGuide} from '../dist/lantern.js';
+const packed=fs.readFileSync(new URL('../dist/art/models/field-guide-enemies.glb',import.meta.url));
+const guide=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
+registerFieldGuide(guide.scene);
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
 s+=`
@@ -265,6 +270,51 @@ export function check(assert, voices) {
   assert.ok(!rapidUntil && !frozenUntil && !nextDrop);
   assert.ok(!drops.length && !boulders.length && !pulses.length);
 
+  // The extra pair cadence is limited to the middle window and large crews.
+  assert.deepEqual([9,10,11,12,25].map(n=>flankInterval(30,n)),[7,4.25,4.25,3,3]);
+  assert.deepEqual([24.99,25,64.99,65].map(t=>flankInterval(t,12)),[7,3,3,6]);
+  start();elapsed=22;spawn=shot=10;step();
+  const captain=enemies.find(e=>e.kind==='captain');
+  const guards=enemies.filter(e=>e.captain===captain);
+  assert.equal(guards.length,2);
+  for(let i=0;i<90;i++) step();
+  for(const guard of guards) {
+    assert.ok(Math.abs(guard.o.position.x-captain.o.position.x-guard.offset)<.001);
+    assert.ok(Math.abs(guard.o.position.z-captain.o.position.z-2)<.001);
+  }
+  const leadZ=captain.o.position.z+4;
+  const straight={o:new T.Object3D(),speed:38,radius:0};
+  straight.o.position.set(captain.o.position.x,1,leadZ);
+  advanceBullet(straight,.1);
+  assert.equal(captain.hp,38);
+  assert.ok(guards.some(g=>g.hp===3));
+
+  start();elapsed=27;fieldPatrol();
+  const pincers=enemies.filter(e=>e.kind==='pincer');
+  assert.equal(pincers.length,2);
+  pincers.forEach(e=>movePatrol(e,.5));
+  assert.ok(pincers[0].o.position.x>pincers[0].entryX+1);
+  assert.ok(Math.abs(pincers[1].o.position.x-pincers[0].o.position.x-3.6)<.001);
+  elapsed=35;fieldPatrol();
+  const moths=enemies.filter(e=>e.kind==='moth');
+  moths.forEach(e=>movePatrol(e,2));
+  assert.equal(moths.length,2);
+  assert.ok(moths.every(e=>Math.abs(e.o.position.x)<Math.abs(e.entryX)));
+  elapsed=44;fieldPatrol();
+  const ace=enemies.find(e=>e.kind==='ace');
+  movePatrol(ace,1.5);assert.ok(ace.o.position.x>3.8);
+  movePatrol(ace,3);assert.ok(ace.o.position.x< -3.8);
+  elapsed=54;fieldPatrol();
+  const courier=enemies.find(e=>e.kind==='courier');
+  movePatrol(courier,1.5);movePatrol(courier,2.1);movePatrol(courier,3.1);
+  assert.ok(courier.o.position.x>0);
+  const decoys=enemies.filter(e=>e.kind==='decoy');
+  assert.equal(decoys.length,2);
+  damageMonster(enemies.indexOf(decoys[0]));
+  assert.ok(!enemies.includes(decoys[0]));assert.equal(kills,0);
+  decoys[1].age=3;step();assert.ok(!enemies.includes(decoys[1]));
+  start();assert.equal(nextPatrol,0);
+
   function run(pilot) {
     start();let peak=0;
     for(let i=0;i<SHIFT_SECONDS*60+2 && state==='playing';i++){
@@ -292,6 +342,8 @@ export function check(assert, voices) {
   assert.match(savedReport,/22.0s Rime Captain enters/);
   assert.match(savedReport,/32.0s Parcel Lobber enters/);
   assert.match(savedReport,/100.0s Snowboss enters/);
+  for(const [i,name] of ['Frost Pincer','Ribbon Moth','Bellwing Ace','Twin-Tail Courier'].entries())
+    assert.ok(report.events.includes([27,35,44,54][i]+'.0s '+name+' patrol enters'));
   assert.ok(report.rows.length === 24);
   assert.equal(currentReport(),savedReport);
   start();assert.equal(kills,0);assert.equal(upgrades,0);
