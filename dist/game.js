@@ -289,8 +289,8 @@ function launchParcel(vehicle) {
   const marker = new T.Mesh(markerGeometry, markerMaterial);
   marker.rotation.x = -Math.PI/2;
   marker.position.copy(target); scene.add(marker);
-  const origin = vehicle.o.position.clone();
-  origin.y = 2.2;
+  // The approved scoop opens above and behind the cab.
+  const origin = vehicle.o.localToWorld(new T.Vector3(.18,2.04,-.55));
   const parcel = mesh(box,0xf78335,origin.x,origin.y,origin.z,.57);
   mesh(box,0xffdfa2,0,0,0,.25,1.03,1.03,parcel);
   parcels.push({o:parcel,marker,origin,target,age:0});
@@ -594,9 +594,8 @@ function damageMonster(index, damage=1, volley) {
   monster.hp -= damage;
   if (monster.kind === 'shield' && previous > 1 && monster.hp <= 1) {
     cue('shield-break');
-    if (monster.hp === 1) {
-      monster.o.remove(monster.o.children[0]);
-      monster.o.add(enemyModel('unshielded'));
+    if (monster.hp > 0) {
+      monster.o.children[0].geometry = actor('unshielded').geometry;
       burst(monster.o.position.x,monster.o.position.z,0x73c6ef,6);
     }
   }
