@@ -254,7 +254,7 @@ function collectDrop(kind) {
   const {x,z} = team.position;
   report.event(elapsed,dropNames[kind]);
   if (kind === 'freeze') {freezeGates(); cue('breach'); return;}
-  cue('unlock');
+  cue(kind === 'bell' ? 'bell' : 'unlock');
   if (kind === 'overdrive') {rapidUntil = elapsed + 4; return;}
   if (kind === 'boulder') {
     const o = mesh(rockShape,0x797487,x,.95,z-1,1.12);
@@ -358,7 +358,7 @@ function finish(win){state='ended';outcome=win?'win':!count?'loss (crew)':!hp?'l
 function start(){report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;
 frozenUntil=0;rapidUntil=0;nextDrop=0;
-for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
+for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
 function pause(){if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
 $('start').onclick=start;$('pause').onclick=pause;$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'Disable sound':'Enable sound');soundEnabled(sound)};
 window.addEventListener('keydown',e=>{if($('doc').open)return;if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key.toLowerCase()==='p'||e.key===' ')pause();});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')pause()});
@@ -395,10 +395,13 @@ function damageMonster(index, damage=1) {
   const monster = enemies[index];
   const previous = monster.hp;
   monster.hp -= damage;
-  if (monster.kind === 'shield' && previous > 1 && monster.hp === 1) {
-    monster.o.remove(monster.o.children[0]);
-    monster.o.add(actor('unshielded'));
-    burst(monster.o.position.x,monster.o.position.z,0x73c6ef,6);
+  if (monster.kind === 'shield' && previous > 1 && monster.hp <= 1) {
+    cue('shield-break');
+    if (monster.hp === 1) {
+      monster.o.remove(monster.o.children[0]);
+      monster.o.add(actor('unshielded'));
+      burst(monster.o.position.x,monster.o.position.z,0x73c6ef,6);
+    }
   }
   if (monster.hp <= 0) popEnemy(index);
 }
@@ -456,6 +459,7 @@ function advanceBullet(bullet, dt) {
     }
   }
   if (enemyIndex !== -1) {
+    cue('impact');
     hitMonster(enemyIndex, bullet.radius);
     return true;
   }
@@ -571,7 +575,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     enemies.splice(i, 1);
     hp = Math.max(0, hp - damage);
     toast('Workshop breached! −' + damage + ' integrity');
-    cue('breach');
+    cue('workshop-breach');
     if (!hp) { hud(); finish(false); return; }
   }
 }
