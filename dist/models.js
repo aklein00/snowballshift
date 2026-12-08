@@ -19,7 +19,20 @@ function snowGun(g, tier=1) {
 function human(kind,tier=1){const g=new T.Group();g.name=kind;const santa=kind==='santa',loader=kind==='loader';const coat=santa||loader?C.red:C.green;const torsoW=santa?.53:.36;block(g,'Torso',coat,0,1.52,0,torsoW,.7,.26);block(g,'Blank cuboid face',C.skin,0,2.1,0,.29,.34,.25);block(g,'Neck',C.skin,0,1.88,0,.11,.13,.1);block(g,'Belt',C.dark,0,1.22,.01,torsoW+.02,.09,.29);block(g,'Buckle',C.gold,0,1.22,.17,.11,.1,.03);
 for(const side of [-1,1]){const x=side*.13;limb(g,'Trouser upper',C.green,[x,1.17,0],[x,.68,.02],.12,.13);limb(g,'Lower leg',C.green,[x,.68,.02],[x,.13,.04],.1,.11);block(g,'Boot',C.dark,x,.06,.1,.16,.12,.32);if(!santa)for(let j=0;j<3;j++)block(g,'Striped sock',j%2?C.red:C.cream,x,.2+j*.09,.04,.105,.085,.115);limb(g,'Upper sleeve',coat,[side*(torsoW/2+.05),1.81,0],[side*.35,1.45,.04],.12,.14);limb(g,'Forearm',coat,[side*.35,1.45,.04],[side*.28,1.27,.34],.1,.12);block(g,'Mitten',C.cream,side*.28,1.25,.35,.13,.12,.14)}
 block(g,'Hat brim',C.cream,0,2.29,0,.37,.09,.31);block(g,'Hat crown',coat,-.03,2.43,0,.26,.22,.25,.18);block(g,'Bent hat tip',coat,-.16,2.5,0,.13,.2,.18,.65);block(g,'Hat bell',C.gold,-.23,2.46,0,.09,.09,.09);
-if(santa){block(g,'Long coat',C.red,0,1.02,0,.52,.5,.3);block(g,'Coat hem',C.cream,0,.78,.01,.55,.09,.32);block(g,'Block beard',C.cream,0,1.94,.2,.3,.22,.12);block(g,'Beard tip',C.cream,0,1.79,.2,.16,.16,.11);for(let y=1.4;y<1.8;y+=.16)block(g,'Coat buttons',C.gold,0,y,.15,.045,.045,.03)}else{snowGun(g,tier);if(loader){block(g,'Scarf',C.red,0,1.86,.01,.44,.12,.34);block(g,'Scarf tail',C.red,-.11,1.58,.18,.13,.43,.05);block(g,'Snow pack',C.wood,0,1.48,-.3,.48,.61,.31);for(let j=0;j<4;j++)block(g,'Pack snow',C.snow,(j%2-.5)*.19,1.84+Math.floor(j/2)*.1,-.3,.18,.18,.18)}}return g}
+if(santa){
+  // Lift one mitten above the rail. Keep the sleeve and forearm on the same pivot.
+  const shoulder=new T.Group();
+  shoulder.position.set(-.31,1.81,0);
+  g.add(shoulder);
+  for(const part of [...g.children]) {
+    if(part.position.x<0 && ['Upper sleeve','Forearm','Mitten'].includes(part.name)) {
+      shoulder.attach(part);
+    }
+  }
+  shoulder.rotation.z=-2.35;
+  block(g,'Fur collar',C.cream,0,1.83,.04,.53,.13,.33);
+  block(g,'Hat pompom',C.snow,-.27,2.43,0,.16,.16,.16);
+  block(g,'Long coat',C.red,0,1.02,0,.52,.5,.3);block(g,'Coat hem',C.cream,0,.78,.01,.55,.09,.32);block(g,'Block beard',C.cream,0,1.94,.2,.3,.22,.12);block(g,'Beard tip',C.cream,0,1.79,.2,.16,.16,.11);for(let y=1.4;y<1.8;y+=.16)block(g,'Coat buttons',C.gold,0,y,.15,.045,.045,.03)}else{snowGun(g,tier);if(loader){block(g,'Scarf',C.red,0,1.86,.01,.44,.12,.34);block(g,'Scarf tail',C.red,-.11,1.58,.18,.13,.43,.05);block(g,'Snow pack',C.wood,0,1.48,-.3,.48,.61,.31);for(let j=0;j<4;j++)block(g,'Pack snow',C.snow,(j%2-.5)*.19,1.84+Math.floor(j/2)*.1,-.3,.18,.18,.18)}}return g}
 function creature(kind){const g=new T.Group();g.name=kind;const boss=kind==='boss',imp=kind==='imp';const s=boss?1.8:imp?.65:1;block(g,'Ice core',C.ice,0,1.35,0,.42,.62,.3);block(g,'Snow mantle',C.snow,0,1.62,0,.63,.28,.38);block(g,'Blank ice head',C.snow,0,1.99,0,.31,.32,.29);block(g,'Dark face slit',C.dark,0,1.99,.153,.18,.045,.015);for(const k of [-1,1]){limb(g,'Long ice thigh',C.ice,[k*.15,1.08,0],[k*.22,.65,0],.13);limb(g,'Ice shin',C.ice,[k*.22,.65,0],[k*.27,.12,.16],.1);block(g,'Ice foot',C.snow,k*.27,.07,.2,.23,.14,.34);limb(g,'Upper arm',C.snow,[k*.38,1.67,0],[k*.51,1.2,.07],.17);limb(g,'Long forearm',C.ice,[k*.51,1.2,.07],[k*.62,.83,.25],.12);for(let j=0;j<3;j++)limb(g,'Ice claw',C.ice,[k*.62+(j-1)*.08,.83,.25],[k*.65+(j-1)*.1,.63,.35],.045);limb(g,'Antler',C.ice,[k*.13,2.13,0],[k*.25,2.5,0],.075);if(boss){limb(g,'Antler branch',C.ice,[k*.23,2.4,0],[k*.45,2.55,0],.07);limb(g,'Antler prong',C.ice,[k*.45,2.55,0],[k*.45,2.75,0],.06)}}if(kind==='shield'){block(g,'Ice shield',C.ice,-.53,1.16,.48,.55,.97,.14);block(g,'Shield cross',C.snow,-.53,1.16,.56,.33,.08,.02);block(g,'Shield stem',C.snow,-.53,1.16,.56,.08,.35,.02)}g.scale.setScalar(s);return g}
 function parcelLobber() {
   const g = new T.Group();

@@ -74,6 +74,39 @@ export function check(assert) {
   assert.equal(state,'ended');
   assert.equal(hp,100);
 
+  // Overlapping bodies get one crew casualty per 250 ms, including the trigger frame.
+  start();
+  for (let i=1;i<10;i++) recruit();
+  spawn=10; shot=10;
+  enemy(0,9.7,'captain');
+  enemy(0,9.7,'boss');
+  elapsed=22;
+  // An imp at each occupied column makes this independent of boss steering.
+  for (const column of columns) enemy(column*.67,9.85);
+  step();
+  assert.equal(count,9);
+  assert.equal(protectedUntil,elapsed+.25);
+  for (let i=0;i<14;i++) step();
+  assert.equal(count,9);
+  update(.017);
+  assert.equal(count,8);
+  start();
+  assert.equal(protectedUntil,0);
+  recruit();
+  const member=team.children[1];
+  poseCrew(.016,0);
+  elapsed=.14; poseCrew(.016,10);
+  assert.ok(member.position.y>.25);
+  shoot(); elapsed+=.035; poseCrew(.016,12);
+  assert.notEqual(member.morphTargetInfluences[0],team.children[0].morphTargetInfluences[0]);
+  const incoming=enemy(0,9.05); incoming.speed=4.4;
+  poseCrew(.016,0);
+  assert.ok(team.children[0].rotation.x<0);
+  assert.equal(count,2);
+  hitCrew(team.position,.01,.01,'test',false,1);
+  assert.ok(particles.some(p=>p.o.isSprite && p.life<=.15));
+  start();
+
   // Fire into a cluster after each earned upgrade, with two monsters in one file.
   start();
   for (let tier = 0; tier <= 3; tier++) {
@@ -193,7 +226,7 @@ export function check(assert) {
 
   function run(pilot) {
     start();let peak=0;
-    for(let i=0;i<5500 && state==='playing';i++){
+    for(let i=0;i<SHIFT_SECONDS*60+2 && state==='playing';i++){
       if(pilot) {
         const gateAhead=gates.some(g=>g.type==='crew' && !g.ice.visible && g.o.position.z>5 && g.o.position.z<11);
         const front=enemies.reduce((first,e)=>!first || e.o.position.z>first.o.position.z ? e : first,null);
@@ -214,11 +247,11 @@ export function check(assert) {
   }
   const idle=run(false),active=run(true);
   assert.equal(idle.hp,0);assert.ok(active.hp>0 && active.bossDead,JSON.stringify(active));
-  assert.match(savedReport,/win at 90/);
+  assert.match(savedReport,/win at 120/);
   assert.match(savedReport,/22.0s Rime Captain enters/);
   assert.match(savedReport,/32.0s Parcel Lobber enters/);
-  assert.match(savedReport,/70.0s Snowboss enters/);
-  assert.ok(report.rows.length === 18);
+  assert.match(savedReport,/100.0s Snowboss enters/);
+  assert.ok(report.rows.length === 24);
   assert.equal(currentReport(),savedReport);
   start();assert.equal(kills,0);assert.equal(upgrades,0);
   assert.equal(report.rows.length,0);
