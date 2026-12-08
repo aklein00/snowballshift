@@ -9,17 +9,26 @@ globalThis.Audio=class {
   pause(){this.paused=true}
 };
 import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
-import {actor,registerEnemies} from '../dist/lantern.js';
-const packed=fs.readFileSync(new URL('../dist/art/models/enemy-roster.glb',import.meta.url));
-const guide=await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
-registerEnemies(guide.scene);
-const roster=['imp','shield','unshielded','boss','captain','lobber','pincer','moth','ace','courier'];
-for (const kind of roster) {
-  assert.equal(actor(kind).geometry,guide.scene.getObjectByName(kind)?.geometry);
+import {MeshoptDecoder} from '../dist/vendor/meshopt_decoder.module.js';
+import {exposures,heldPose,registerEnemyMotion,poseSequence} from '../dist/enemy-motion.js';
+const packed=fs.readFileSync(new URL('../dist/art/models/enemy-motion.glb',import.meta.url));
+const guide=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
+  packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
+registerEnemyMotion(guide.scene);
+for (const [kind,sequence] of Object.entries(exposures)) {
+  const first=heldPose(kind,0);
+  const boundary=poseSequence(kind).poses[0].end;
+  assert.equal(first,heldPose(kind,boundary-.0001));
+  assert.notEqual(first,heldPose(kind,boundary+.0001));
+  assert.equal(poseSequence(kind).poses.length,sequence.length);
+  for (const [frame] of sequence) {
+    const mesh=guide.scene.getObjectByName(kind+'_'+frame);
+    assert.ok(mesh.geometry.boundingBox.max.y>.2 && mesh.geometry.index.count>1000);
+    assert.deepEqual(mesh.matrixWorld.elements,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+  }
 }
-assert.equal(new Set(roster.map(kind=>actor(kind).geometry)).size,roster.length);
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
 s+=`
@@ -203,20 +212,33 @@ export function check(assert, voices) {
   damageMonster(enemies.indexOf(aceTarget),50);
   assert.match(currentReport(),/Bellwing Ace 4.0s .1 defeated, 0 breached/);
   start();
+  syncCrowd();
+  const batches=[...crowd.values()].filter(batch=>batch.count);
+  assert.ok(batches.length>=3 && batches.length<=8);
+  assert.equal(batches.reduce((sum,batch)=>sum+batch.count,0),70);
   const shield = enemy(0,0,'shield');
   const armorMesh = shield.o.children[0];
-  assert.equal(armorMesh.geometry,actor('shield').geometry);
-  for (let hit = 0; hit < types.shield.hp-2; hit++) damageMonster(enemies.indexOf(shield));
-  assert.equal(armorMesh.geometry,actor('shield').geometry);
+  const intact=poseSequence('shield').poses.map(p=>p.geometry);
+  for (const damage of [1,10]) {
+    damageMonster(enemies.indexOf(shield),damage);
+    assert.ok(intact.includes(enemyPose(shield,elapsed+20)));
+    assert.ok(intact.includes(armorMesh.geometry));
+  }
   damageMonster(enemies.indexOf(shield));
-  assert.equal(shield.hp,1);
-  assert.equal(shield.o.children[0],armorMesh);
-  assert.equal(armorMesh.geometry,actor('unshielded').geometry);
-  damageMonster(enemies.indexOf(shield));
+  assert.equal(shield.shieldHits,3);
+  assert.equal(shield.hp,types.shield.hp-3);
+  const recovery=poseSequence('shieldless').poses;
+  assert.equal(armorMesh.geometry,recovery[0].geometry);
+  assert.equal(enemyPose(shield,elapsed+20),recovery.at(-1).geometry);
+  assert.ok(recovery.at(-1).geometry.index.count>intact[0].index.count*.32);
+  damageMonster(enemies.indexOf(shield),shield.hp);
   assert.ok(!enemies.includes(shield));
 
   const vehicle = enemy(-3,-10,'lobber');
+  vehicle.cooldown=.23;
+  assert.notEqual(enemyPose(vehicle,elapsed),poseSequence('lobber').poses[0].geometry);
   launchParcel(vehicle);
+  assert.equal(enemyPose(vehicle,elapsed),poseSequence('lobber').poses[4].geometry);
   updateParcels(.9);
   assert.ok(parcels[0].o.position.y > 5);
   team.position.x = 4;
@@ -357,7 +379,9 @@ export function check(assert, voices) {
   elapsed=54;fieldPatrol();
   const courier=enemies.find(e=>e.kind==='courier');
   courier.o.position.z=-12;movePatrol(courier,2.5);
+  assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[6].geometry);
   courier.o.position.z=-4;movePatrol(courier,2.2);
+  assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[13].geometry);
   courier.o.position.z=3;movePatrol(courier,2);
   assert.equal(courier.hp,52);
   assert.equal(parcels.filter(p=>p.hazard==='Courier bomb').length,1);
