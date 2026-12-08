@@ -7,6 +7,7 @@ const cueVolume = {
 };
 const minInterval = {impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240};
 const lastPlayed = new Map();
+const weaponShots = ['shot', 'shot-fast', 'shot-fastest', 'shot-splash', 'shot-wide'];
 let shotVoice = 0;
 let alternateImpact = false;
 const assets = new Map();
@@ -33,8 +34,7 @@ export function soundEnabled(value) {
   enabled=value;
   if (enabled) {
     for (const name of Object.keys(cueVolume)) clip(name);
-    clip('shot', 1);
-    clip('shot', 2);
+    for (const name of weaponShots) clip(name);
   } else {
     for (const audio of assets.values()) audio.pause();
   }
@@ -61,9 +61,19 @@ export function cue(name) {
     if (alternateImpact) name = 'impact-alt';
     alternateImpact = !alternateImpact;
   }
-  const audio = clip(name, name === 'shot' ? shotVoice : 0);
-  if (name === 'shot') shotVoice = (shotVoice + 1) % 3;
-  audio.volume = cueVolume[name] ?? .35;
+  playClip(clip(name), cueVolume[name] ?? .35);
+}
+
+export function fireWeapon(upgrades, rapid) {
+  if (!enabled) return;
+  const name = weaponShots[Math.min(upgrades, weaponShots.length - 1)];
+  const audio = clip(name, shotVoice);
+  shotVoice = (shotVoice + 1) % 3;
+  playClip(audio, rapid ? .21 : cueVolume.shot);
+}
+
+function playClip(audio, volume) {
+  audio.volume = volume;
   audio.currentTime = 0;
   audio.play().catch(()=>{});
 }

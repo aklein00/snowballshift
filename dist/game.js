@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {cue,playing,soundEnabled} from './audio.js';
+import {cue,fireWeapon,playing,soundEnabled} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 const $=id=>document.getElementById(id),stage=$('stage');
@@ -379,7 +379,7 @@ function shoot() {
       radius: upgrades < 3 ? 0 : 1.1 + .12 * (upgrades - 3)
     });
   }
-  cue('shot');
+  fireWeapon(upgrades, elapsed < rapidUntil);
 }
 function formation(rows,cols,z){for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)enemy((c-(cols-1)/2)*.72+(r%2)*.18,z-r*1.35)}
 function popEnemy(i) {
