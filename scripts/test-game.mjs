@@ -1,6 +1,6 @@
 import os from 'node:os';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';
 import fs from 'node:fs';import assert from 'node:assert/strict';
-const nodes=new Map();function el(){return {textContent:'',innerHTML:'',hidden:false,style:{},children:[],clientWidth:450,clientHeight:640,addEventListener(){},setAttribute(){},querySelector(){return el()},getBoundingClientRect(){return {left:0,top:0,width:450,height:640}},getContext(){return new Proxy({},{get:(_,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}})}}}
+const nodes=new Map();function el(){return {textContent:'',innerHTML:'',hidden:false,style:{},children:[],appendChild(child){this.children.push(child);child.parent=this},remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this)},replaceChildren(){this.children=[]},clientWidth:450,clientHeight:640,addEventListener(){},setAttribute(){},querySelector(){return el()},getBoundingClientRect(){return {left:0,top:0,width:450,height:640}},getContext(){return new Proxy({},{get:(_,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}})}}}
 globalThis.document={getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={addEventListener(){}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
 const voices=[];
 globalThis.Audio=class {
@@ -206,7 +206,7 @@ export function check(assert, voices) {
   const shield = enemy(0,0,'shield');
   const armorMesh = shield.o.children[0];
   assert.equal(armorMesh.geometry,actor('shield').geometry);
-  for (let hit = 0; hit < 2; hit++) damageMonster(enemies.indexOf(shield));
+  for (let hit = 0; hit < types.shield.hp-2; hit++) damageMonster(enemies.indexOf(shield));
   assert.equal(armorMesh.geometry,actor('shield').geometry);
   damageMonster(enemies.indexOf(shield));
   assert.equal(shield.hp,1);
@@ -303,20 +303,22 @@ export function check(assert, voices) {
   assert.deepEqual([24.99,25,64.99,65].map(t=>flankInterval(t,12)),[7,3,3,6]);
   start();elapsed=22;spawn=shot=10;step();
   const captain=enemies.find(e=>e.kind==='captain');
-  const guards=enemies.filter(e=>e.captain===captain);
-  assert.equal(guards.length,2);
-  for(let i=0;i<90;i++) step();
-  for(const guard of guards) {
-    assert.ok(Math.abs(guard.o.position.x-captain.o.position.x-guard.offset)<.001);
-    assert.ok(Math.abs(guard.o.position.z-captain.o.position.z-2)<.001);
-  }
-  const leadZ=captain.o.position.z+4;
-  const straight={o:new T.Object3D(),speed:38,radius:0};
-  straight.o.position.set(captain.o.position.x,1,leadZ);
-  advanceBullet(straight,.1);
-  assert.equal(captain.hp,types.captain.hp);
-  assert.ok(guards.some(g=>g.hp===3));
-
+  assert.equal(enemies.filter(e=>e.kind==='shield').length,2); // Only the scheduled pair.
+  assert.equal(captain.hp,136);
+  assert.ok(captain.bar && captain.fill);
+  assert.ok(!enemies.find(e=>e.kind==='imp').bar);
+  assert.ok(!enemy(0,-12,'decoy').bar);
+  const host=healthLayer.children.length;
+  damageMonster(enemies.indexOf(captain),34);
+  assert.equal(captain.fill.style.transform,'scaleX(0.75)');
+  damageMonster(enemies.indexOf(captain),102);
+  assert.equal(healthLayer.children.length,host-1);
+  const brute=enemies.find(e=>e.kind==='shield');
+  const impHeight=actor('imp').geometry.boundingBox.max.y*1.21;
+  assert.ok(brute.o.children[0].geometry.boundingBox.max.y*brute.o.scale.y>impHeight*1.5);
+  const breacher=enemy(4,15,'lobber');
+  step();assert.ok(!healthLayer.children.includes(breacher.bar));
+  start();assert.equal(healthLayer.children.length,0);
   start();elapsed=27;fieldPatrol();
   const pincers=enemies.filter(e=>e.kind==='pincer');
   assert.equal(pincers.length,2);

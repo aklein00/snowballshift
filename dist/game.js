@@ -184,15 +184,15 @@ const markerGeometry = new T.RingGeometry(.88, 1.05, 32);
 const markerMaterial = new T.MeshBasicMaterial({color:0xff572e,side:T.DoubleSide});
 const types = {
   imp:     {name:'Snow imp', hp:1, size:.72, breach:5},
-  shield:  {name:'Ice Shield Brute', hp:4, size:1.05, breach:5},
-  captain: {name:'Rime Captain', volleyArmor:true, hp:82, size:2.25, breach:18},
-  lobber:  {name:'Parcel Lobber', hp:14, size:1.6, breach:10},
-  pincer:  {name:'Frost Pincer', volleyArmor:true, hp:10, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', volleyArmor:true, hp:6, size:1, breach:3},
-  ace:     {name:'Bellwing Ace', volleyArmor:true, hp:16, size:1.4, breach:5},
-  courier: {name:'Twin-Tail Courier', volleyArmor:true, hp:18, size:1.45, breach:5},
+  shield:  {name:'Ice Shield Brute', hp:8, size:1.7, breach:5},
+  captain: {name:'Rime Captain', volleyArmor:true, hp:136, size:2.25, breach:18},
+  lobber:  {name:'Parcel Lobber', hp:22, size:1.6, breach:10},
+  pincer:  {name:'Frost Pincer', volleyArmor:true, hp:16, size:1.3, breach:5},
+  moth:    {name:'Ribbon Moth', volleyArmor:true, hp:9, size:1, breach:3},
+  ace:     {name:'Bellwing Ace', volleyArmor:true, hp:24, size:1.4, breach:5},
+  courier: {name:'Twin-Tail Courier', volleyArmor:true, hp:27, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', hp:1, size:.65, breach:0},
-  boss:    {name:'Snowboss', hp:200, size:2.3, breach:45}
+  boss:    {name:'Snowboss', hp:250, size:2.3, breach:45}
 };
 function syncCrowd() {
   let index = 0;
@@ -219,17 +219,44 @@ function enemyModel(kind) {
   model.renderOrder=1;
   return model;
 }
+const healthLayer=$('enemyHealth');
+const healthBounds=new T.Box3(), healthAnchor=new T.Vector3();
+let viewWidth=0,viewHeight=0;
+function positionHealthBars() {
+  const pixelsPerUnit=camera.projectionMatrix.elements[5]*viewHeight*.5;
+  for (const e of enemies) {
+    if (!e.bar) continue;
+    const model=e.o.children[0];
+    if (!model.geometry.boundingBox) model.geometry.computeBoundingBox();
+    healthBounds.copy(model.geometry.boundingBox).applyMatrix4(model.matrixWorld);
+    healthAnchor.set((healthBounds.min.x+healthBounds.max.x)*.5,healthBounds.max.y,healthBounds.min.z);
+    healthAnchor.applyMatrix4(camera.matrixWorldInverse);
+    const width=T.MathUtils.clamp((healthBounds.max.x-healthBounds.min.x)*pixelsPerUnit/-healthAnchor.z,16,56);
+    healthAnchor.applyMatrix4(camera.projectionMatrix);
+    const x=(healthAnchor.x+1)*viewWidth*.5-width*.5;
+    const y=(1-healthAnchor.y)*viewHeight*.5-7;
+    e.bar.style.width=Math.round(width)+'px';
+    e.bar.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+  }
+}
 function enemy(x,z,kind='imp') {
   const type = types[kind];
   const o = new T.Group();
   o.position.set(x,0,z);
-  o.scale.setScalar(kind === 'boss' ? 1.3 : 1.21);
+  o.scale.setScalar(kind==='shield' ? 1.95 : kind==='boss' ? 1.3 : 1.21);
   const e = {o,kind,s:type.size,hp:type.hp,phase:snowSerial*1.73,
     tint:snowTints[snowSerial++ % snowTints.length]};
   if (kind !== 'imp') {
     e.enteredAt=elapsed;
     if (type.volleyArmor) e.hitVolleys=new WeakSet();
     o.add(enemyModel(kind)); scene.add(o);
+    if (kind!=='decoy') {
+      e.bar=document.createElement('div');
+      e.bar.className='enemy-health';
+      e.fill=document.createElement('i');
+      e.bar.appendChild(e.fill);
+      healthLayer.appendChild(e.bar);
+    }
     if (kind === 'lobber') e.cooldown = 1.5;
   }
   enemies.push(e);
@@ -509,6 +536,7 @@ function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.le
 function finish(win){state='ended';protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
 function start(){measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
+healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
 function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
@@ -575,6 +603,7 @@ function formation(rows,cols,z,center=0){
 function popEnemy(i) {
   const e = enemies[i];
   if (e.enteredAt!==undefined && e.kind!=='decoy') report.encounter(types[e.kind].name,elapsed-e.enteredAt,false);
+  e.bar?.remove();
   const finalBoss = e.kind === 'boss';
   burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
   if (finalBoss) bossDead=true;
@@ -592,6 +621,7 @@ function damageMonster(index, damage=1, volley) {
   }
   const previous = monster.hp;
   monster.hp -= damage;
+  if (monster.fill) monster.fill.style.transform='scaleX('+Math.max(0,monster.hp/types[monster.kind].hp)+')';
   if (monster.kind === 'shield' && previous > 1 && monster.hp <= 1) {
     cue('shield-break');
     if (monster.hp > 0) {
@@ -751,18 +781,13 @@ if(gateTimer<=0 && elapsed<SHIFT_SECONDS-10) {
 }
 if (elapsed >= nextShields && elapsed < SHIFT_SECONDS-8) {
   if (nextShields === 12) report.event(elapsed,'shield pairs enter');
-  enemy(-1.45,-22,'shield'); enemy(1.45,-22,'shield');
+  enemy(-1.9,-22,'shield'); enemy(1.9,-22,'shield');
   nextShields += 8;
 }
 if (!captainSpawned && elapsed >= 22) {
   captainSpawned=true;
-  const captain=enemy(0,-26,'captain');
-  for (const offset of [-.65,.65]) {
-    const guard=enemy(offset,-24,'shield');
-    guard.captain=captain;
-    guard.offset=offset;
-  }
-  report.event(elapsed,'Rime Captain enters with two shield guards');
+  enemy(0,-26,'captain');
+  report.event(elapsed,'Rime Captain enters');
 }
 fieldPatrol();
 if (elapsed >= nextLobber && elapsed < SHIFT_SECONDS-12) {
@@ -812,8 +837,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     if (count >= 5) throwIce(e);
   }
   let speed = 4.4 + elapsed * .016;
-  if (e.captain && e.captain.hp<=0) e.captain=null;
-  if (e.kind === 'boss' || e.kind === 'captain' || e.captain) speed = 2.8;
+  if (e.kind === 'boss' || e.kind === 'captain') speed = 2.8;
   if (e.kind === 'lobber') {
     speed = 2;
     e.cooldown -= dt;
@@ -824,7 +848,6 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   e.o.position.z += dt * speed;
   e.o.position.y = Math.abs(Math.sin(elapsed * 4 + e.phase)) * .12;
   if (e.kind === 'captain') e.o.position.x = 3*Math.sin((elapsed-22)*.85);
-  if (e.captain) e.o.position.x=3*Math.sin((elapsed-22)*.85)+e.offset;
   if (e.age!==undefined) movePatrol(e,dt);
   if (e.kind==='decoy' && (e.age>=3 || e.o.position.z>=8)) {
     scene.remove(e.o); enemies.splice(i,1); continue;
@@ -837,6 +860,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   }
   if (!count) { hud(); finish(false); return; }
   if (e.o.position.z > 14) {
+    e.bar?.remove();
     const damage = types[e.kind].breach;
     report.breaches++;
     if (e.enteredAt!==undefined) report.encounter(types[e.kind].name,elapsed-e.enteredAt,true);
@@ -880,10 +904,12 @@ function frame(now) {
   syncPellets(bullets);
   syncDebris(particles);
   renderer.render(scene,camera);
+  positionHealthBars();
 }
 requestAnimationFrame(frame);
 function resize() {
-  renderer.setSize(stage.clientWidth,stage.clientHeight,false);
+  viewWidth=stage.clientWidth;viewHeight=stage.clientHeight;
+  renderer.setSize(viewWidth,viewHeight,false);
   camera.aspect = stage.clientWidth / stage.clientHeight;
   const halfHeight = Math.min(.72, Math.max(Math.tan(T.MathUtils.degToRad(39) / 2), .45 / camera.aspect));
   camera.fov = T.MathUtils.radToDeg(2 * Math.atan(halfHeight));

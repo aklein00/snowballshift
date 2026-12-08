@@ -14,3 +14,7 @@
 .playtest-tools [role=status]:not(:empty),.playtest-tools textarea{width:100%}
 .playtest-tools [role=status]:empty{display:none}
 .playtest-tools textarea{font:12px monospace;resize:vertical}
+
+#enemyHealth { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.enemy-health { position:absolute; top:0; left:0; box-sizing:border-box; height:5px; border:1px solid #243434; border-radius:2px; overflow:hidden; background:#243434; }
+.enemy-health i { display:block; width:100%; height:100%; background:#ffb365; transform-origin:left; }
