@@ -262,7 +262,7 @@ function enemy(x,z,kind='imp') {
       healthLayer.appendChild(e.bar);
     }
     if (kind==='ace') {e.gunTimer=.7;e.burstLeft=0;}
-    if (kind==='moth') {e.rollTime=0;e.evadeAfter=0;e.weave=0;}
+    if (kind==='moth') {e.evadeAfter=0;e.dodgeX=x;}
     if (kind === 'lobber') e.cooldown = 1.5;
   }
   enemies.push(e);
@@ -274,7 +274,8 @@ function fieldPatrol() {
   if (elapsed<time+cycle*36 || elapsed>=SHIFT_SECONDS-12) return;
   nextPatrol++;
   const side=cycle%2 ? -1 : 1;
-  const entries=kind==='moth' || kind==='pincer' ? [-1,1] : [side];
+  if (kind==='moth' && enemies.some(e=>e.kind==='moth')) return;
+  const entries=kind==='pincer' ? [-1,1] : [side];
   for (const lane of entries) {
     const x=kind==='courier' ? -4*lane : kind==='ace' ? 0 : lane*1.8;
     const unit=enemy(x,-26,kind);
@@ -315,39 +316,38 @@ function movePatrol(e, dt) {
 }
 function moveMoth(e,dt) {
   const p=e.o.position;
+  const oldX=p.x;
   if (p.z>=3) {
-    // Commit to the workshop approach, giving the crew a final clean shot.
     p.x=T.MathUtils.damp(p.x,0,3,dt);
     p.y=Math.max(.1,1.65*(14-p.z)/11);
-    e.o.rotation.set(.48,0,0);
-    return;
-  }
-  if (e.age>=e.evadeAfter) {
-    const incoming=bullets.find(b=>{
-      const dz=b.o.position.z-p.z;
-      return dz>0 && dz<.48*(b.speed+(e.speed??5)) && Math.abs(b.o.position.x-p.x)<.72;
-    });
-    if (incoming) {
-      const dx=p.x-incoming.o.position.x;
-      e.rollDir=Math.abs(dx)<.12 ? e.side : Math.sign(dx);
-      if (Math.abs(p.x+1.7*e.rollDir)>5) e.rollDir*=-1;
-      e.rollFrom=e.weave;
-      e.rollTime=.38;
-      e.evadeAfter=e.age+1.05;
+    e.o.rotation.x=T.MathUtils.damp(e.o.rotation.x,.48,4,dt);
+  } else {
+    const diagonal=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
+    if (e.age>=e.evadeAfter) {
+      let soonest=.58, threat=null;
+      for (const b of bullets) {
+        const pos=b.o.position;
+        const arrival=(pos.z-p.z)/(b.speed+(e.speed??5));
+        if (arrival>0 && arrival<soonest && Math.abs(pos.x-p.x)<.8) {
+          soonest=arrival;
+          threat=pos;
+        }
+      }
+      if (threat) {
+        const dx=p.x-threat.x;
+        let side=Math.abs(dx)<.12 ? e.side : Math.sign(dx);
+        if (Math.abs(threat.x+1.45*side)>5.2) side*=-1;
+        e.dodgeX=threat.x+1.45*side;
+        e.evadeAfter=e.age+.85;
+      }
     }
+    const target=e.age<e.evadeAfter ? e.dodgeX : diagonal;
+    const shift=T.MathUtils.damp(p.x,target,4,dt)-p.x;
+    p.x+=T.MathUtils.clamp(shift,-3.6*dt,3.6*dt);
+    p.y=1.45+.09*Math.sin(3*e.age);
   }
-  const diagonal=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
-  const beat=(e.age+.45*(1+e.side))%3.1;
-  let bank=.24*Math.sin(6*e.age)+e.side*2*Math.PI*T.MathUtils.smoothstep(beat,.25,.98);
-  if (e.rollTime>0) {
-    e.rollTime=Math.max(0,e.rollTime-dt);
-    const turn=T.MathUtils.smoothstep(1-e.rollTime/.38,0,1);
-    e.weave=e.rollFrom+1.7*e.rollDir*turn;
-    bank+=e.rollDir*2*Math.PI*turn;
-  } else e.weave=T.MathUtils.damp(e.weave,0,1.5,dt);
-  p.x=T.MathUtils.clamp(diagonal+e.weave,-5.2,5.2);
-  p.y=1.45+.22*Math.sin(6*e.age);
-  e.o.rotation.z=bank;
+  const bank=T.MathUtils.clamp(-(p.x-oldX)/Math.max(dt,.001)*.04,-.14,.14);
+  e.o.rotation.z=T.MathUtils.damp(e.o.rotation.z,bank,5,dt);
 }
 const aceRounds=[];
 const tracerMaterial=new T.MeshBasicMaterial({color:0xffc764,toneMapped:false});

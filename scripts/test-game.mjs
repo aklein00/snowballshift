@@ -328,7 +328,7 @@ export function check(assert, voices) {
   elapsed=35;fieldPatrol();
   const moths=enemies.filter(e=>e.kind==='moth');
   moths.forEach(e=>movePatrol(e,2));
-  assert.equal(moths.length,2);
+  assert.equal(moths.length,1);
   assert.ok(moths.every(e=>Math.abs(e.o.position.x)<Math.abs(e.entryX)));
   elapsed=44;fieldPatrol();
   const ace=enemies.find(e=>e.kind==='ace');
@@ -368,16 +368,30 @@ export function check(assert, voices) {
   recruit();assert.equal(team.children[1].userData.gunHits,undefined);
 
   start();elapsed=35;nextPatrol=1;fieldPatrol();
-  const roller=enemies.find(e=>e.kind==='moth');
+  const moth=enemies.find(e=>e.kind==='moth');
+  // A still-active moth never gets a second one on the next patrol.
+  elapsed=71;nextPatrol=5;fieldPatrol();
+  assert.equal(enemies.filter(e=>e.kind==='moth').length,1);
+  assert.equal(nextPatrol,6);
   const incomingShot=new T.Object3D();
-  incomingShot.position.copy(roller.o.position);incomingShot.position.z+=4;
+  incomingShot.position.copy(moth.o.position);incomingShot.position.z+=8;
   bullets.push({o:incomingShot,speed:24});
-  movePatrol(roller,.15);
-  assert.ok(roller.rollTime>0 && Math.abs(roller.o.position.x-roller.entryX)>.3);
-  assert.ok(Math.abs(roller.o.rotation.z)>.5);
-  roller.o.position.set(0,2,9.8);shot=10;step();
+  for(let frame=0;frame<18;frame++) {
+    const oldX=moth.o.position.x;
+    movePatrol(moth,1/60);
+    incomingShot.position.z-=24/60;
+    assert.ok(Math.abs(moth.o.rotation.z)<=.14);
+    assert.ok(Math.abs(moth.o.position.x-oldX)<=3.6/60+.00001);
+  }
+  assert.ok(Math.abs(moth.o.position.x-incomingShot.position.x)>.8);
+  bullets.length=0;
+  for(let frame=0;frame<180;frame++) {
+    movePatrol(moth,1/60);
+    assert.ok(Math.abs(moth.o.rotation.z)<=.14);
+  }
+  moth.o.position.set(0,2,9.8);shot=10;step();
   assert.equal(count,1);
-  roller.o.position.z=14;advanceGame(.016);
+  moth.o.position.z=14;advanceGame(.016);
   assert.equal(hp,97);assert.equal(report.breaches,1);
 
   start();for(let i=0;i<6;i++)recruit();
