@@ -1,12 +1,12 @@
 const score = 'snowbound-warcarol';
 const cueVolume = {
-  shot: .25, impact: .16, 'impact-alt': .16, recruit: .43,
+  'payload-thump': .26, 'ace-shot': .17, shot: .25, impact: .16, 'impact-alt': .16, recruit: .43,
   'shield-break': .33, bell: .43, 'workshop-breach': .39,
   'elf-loss-1': .38, 'elf-loss-3': .38, 'elf-loss-4': .38,
   breach: .28, unlock: .37, victory: .48, loss: .42,
   'ui-confirm': .23, 'ui-select': .17, 'ui-soft': .15, 'ui-open': .17,
 };
-const minInterval = {'elf-loss': 300, impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240};
+const minInterval = {'payload-thump': 150, 'elf-loss': 300, impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240};
 const lastPlayed = new Map();
 const weaponShots = ['shot', 'shot-fast', 'shot-fastest', 'shot-splash', 'shot-wide'];
 let shotVoice = 0;
