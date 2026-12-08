@@ -3,6 +3,7 @@ export class RunReport {
   constructor() {
     this.rows = [];
     this.events = [];
+    this.encounters = new Map();
     this.from = 0;
     this.resetWindow();
   }
@@ -28,6 +29,16 @@ export class RunReport {
   loss(source, count) {
     this.losses[source] = (this.losses[source] || 0) + count;
   }
+  encounter(name, lifetime, breached) {
+    let totals=this.encounters.get(name);
+    if (!totals) {
+      totals={defeated:0,breached:0,seconds:0};
+      this.encounters.set(name,totals);
+    }
+    if (breached) totals.breached++;
+    else totals.defeated++;
+    totals.seconds+=lifetime;
+  }
   row(time, crew, upgrades, integrity) {
     const losses = Object.entries(this.losses).map(([name,n]) => name + ' ×' + n).join(', ');
     return [this.from.toFixed(1) + '–' + time.toFixed(1), crew, upgrades, integrity, this.recruits, this.down,
@@ -44,8 +55,13 @@ export class RunReport {
   format(time, outcome, crew, upgrades, integrity) {
     const rows = [...this.rows];
     if (!rows.length || time > this.from + .00001) rows.push(this.row(time, crew, upgrades, integrity));
-    return ['Snowy Shift v0.13 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+    const lifetimes=Array.from(this.encounters,([name,t])=>{
+      const mean=t.seconds/(t.defeated+t.breached);
+      return name+' '+mean.toFixed(1)+'s ('+t.defeated+' defeated, '+t.breached+' breached)';
+    });
+    return ['Snowy Shift v0.14 | ' + outcome + ' at ' + time.toFixed(1) + 's',
       'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms',
-      ...rows, 'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
+      ...rows, 'Special enemies, average time from entry to defeat or breach: '+(lifetimes.join(' / ') || 'none'),
+      'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
   }
 }
