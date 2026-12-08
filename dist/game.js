@@ -53,6 +53,7 @@ function currentReport() {
   return state === 'ready' ? savedReport : report.format(elapsed, outcome || state, count, upgrades, hp);
 }
 $('copyRun').onclick = async () => {
+  cue('ui-select');
   if (state === 'playing') pause();
   const value = currentReport();
   try {
@@ -360,7 +361,7 @@ while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32
 frozenUntil=0;rapidUntil=0;nextDrop=0;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
 function pause(){if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
-$('start').onclick=start;$('pause').onclick=pause;$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'Disable sound':'Enable sound');soundEnabled(sound)};
+$('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'♪ ON':'♪ OFF';$('sound').setAttribute('aria-label',sound?'Disable sound':'Enable sound');soundEnabled(sound);if(sound)cue('ui-select')};
 window.addEventListener('keydown',e=>{if($('doc').open)return;if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key.toLowerCase()==='p'||e.key===' ')pause();});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')pause()});
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();let dragging=false;function move(e){const r=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);if(ray.ray.intersectPlane(plane,hit))xTarget=T.MathUtils.clamp(hit.x,-5.5,5.5)}$('game').addEventListener('pointerdown',e=>{dragging=true;$('game').setPointerCapture(e.pointerId);move(e)});$('game').addEventListener('pointermove',e=>{if(dragging)move(e)});$('game').addEventListener('pointerup',()=>dragging=false);$('game').addEventListener('pointercancel',()=>dragging=false);
 const pelletMaterial=new T.MeshBasicMaterial({color:0xffffff});
@@ -527,9 +528,9 @@ for(let i=gates.length-1;i>=0;i--) {
   const collected=g.type==='crew' && g.o.position.z>=9 && g.o.position.z<=11.5
     && Math.abs(g.o.position.x-team.position.x)<1.65;
   if(collected) {
-    if (count < 25) report.recruits++;
+    if (count < 25) {report.recruits++;cue('recruit');}
     recruit();
-    if(count===2)toast('Crew doubled');burst(g.o.position.x,10,0x88efae,12);cue('recruit');
+    if(count===2)toast('Crew doubled');burst(g.o.position.x,10,0x88efae,12);
   }
   if(collected || g.o.position.z>14) clearGate(i);
 }
@@ -592,4 +593,4 @@ new ResizeObserver(resize).observe(stage);
 resize();
 // A static tableau before the shift begins.
 formation(14,8,-6);gate(-4.6,-3,'crew');gate(4.6,-3,'crate');
-let resumeDoc=false;async function openDoc(){resumeDoc=state==='playing';if(resumeDoc)pause();$('doc').showModal();if(!$('docContent').innerHTML){try{$('docContent').innerHTML=await (await fetch('design.html')).text()}catch{$('docContent').textContent='Read the downloadable design document below.'}}}$('design').onclick=openDoc;$('doc').querySelector('.close').onclick=()=>$('doc').close();$('doc').addEventListener('close',()=>{if(resumeDoc&&state==='paused')pause()});
+let resumeDoc=false;async function openDoc(){cue('ui-open');resumeDoc=state==='playing';if(resumeDoc)pause();$('doc').showModal();if(!$('docContent').innerHTML){try{$('docContent').innerHTML=await (await fetch('design.html')).text()}catch{$('docContent').textContent='Read the downloadable design document below.'}}}$('design').onclick=openDoc;$('doc').querySelector('.close').onclick=()=>$('doc').close();$('doc').addEventListener('close',()=>{cue('ui-soft');if(resumeDoc&&state==='paused')pause()});
