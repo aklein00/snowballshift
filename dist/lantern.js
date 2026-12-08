@@ -44,9 +44,14 @@ function crewGeometry(group) {
 
 const paint = new T.MeshStandardMaterial({vertexColors:true, roughness:1});
 const models = new Map();
-const crewModels = new Map();
+const loadedModels = new Map();
+export function registerFieldGuide(group) {
+  for (const kind of ['pincer','moth','ace','courier']) {
+    loadedModels.set(kind,group.getObjectByName(kind).geometry);
+  }
+}
 export function actor(kind,tier=1) {
-  if (crewModels.has(kind)) return new T.Mesh(crewModels.get(kind), paint);
+  if (loadedModels.has(kind)) return new T.Mesh(loadedModels.get(kind), paint);
   const key=kind+tier;
   if (!models.has(key)) models.set(key, (kind === 'foreman' || kind === 'loader' ? crewGeometry : bake)(buildModel(kind,tier)));
   return new T.Mesh(models.get(key), paint);
@@ -107,15 +112,17 @@ function reviewLighting(texture) {
 export async function lanternBridge(scene, renderer) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new T.TextureLoader();
-  const [file, valley, lighting, foreman, snowLoader] = await Promise.all([
+  const [file, valley, lighting, foreman, snowLoader, fieldGuide] = await Promise.all([
     loader.loadAsync(new URL('./art/models/lantern-environment.glb',import.meta.url).href),
     textures.loadAsync(new URL('./art/winter-valley.webp',import.meta.url).href),
     textures.loadAsync(new URL('./art/dispatch-lighting.webp',import.meta.url).href),
     loader.loadAsync(new URL('./art/models/elf-foreman.glb',import.meta.url).href),
-    loader.loadAsync(new URL('./art/models/red-elf.glb',import.meta.url).href)
+    loader.loadAsync(new URL('./art/models/red-elf.glb',import.meta.url).href),
+    loader.loadAsync(new URL('./art/models/field-guide-enemies.glb',import.meta.url).href)
   ]);
-  crewModels.set('foreman', crewGeometry(foreman.scene));
-  crewModels.set('loader', crewGeometry(snowLoader.scene));
+  registerFieldGuide(fieldGuide.scene);
+  loadedModels.set('foreman', crewGeometry(foreman.scene));
+  loadedModels.set('loader', crewGeometry(snowLoader.scene));
   const landscape = file.scene.getObjectByName('Landscape');
   landscape.position.set(0,-.055,bridgeOffsetZ);
   file.scene.traverse(part => {

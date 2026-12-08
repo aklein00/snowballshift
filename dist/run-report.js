@@ -44,7 +44,7 @@ export class RunReport {
   format(time, outcome, crew, upgrades, integrity) {
     const rows = [...this.rows];
     if (!rows.length || time > this.from + .00001) rows.push(this.row(time, crew, upgrades, integrity));
-    return ['Snowy Shift v0.12 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+    return ['Snowy Shift v0.13 | ' + outcome + ' at ' + time.toFixed(1) + 's',
       'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms',
       ...rows, 'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
   }
