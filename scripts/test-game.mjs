@@ -336,15 +336,72 @@ export function check(assert, voices) {
   movePatrol(ace,3);assert.ok(ace.o.position.x< -3.8);
   elapsed=54;fieldPatrol();
   const courier=enemies.find(e=>e.kind==='courier');
-  movePatrol(courier,1.5);movePatrol(courier,2.1);movePatrol(courier,3.1);
+  courier.o.position.z=-12;movePatrol(courier,2.5);
+  courier.o.position.z=-4;movePatrol(courier,2.2);
+  courier.o.position.z=3;movePatrol(courier,2);
+  assert.equal(courier.hp,52);
+  assert.equal(parcels.filter(p=>p.hazard==='Courier bomb').length,1);
   assert.ok(courier.o.position.x>0);
   const decoys=enemies.filter(e=>e.kind==='decoy');
   assert.equal(decoys.length,2);
   damageMonster(enemies.indexOf(decoys[0]));
   assert.ok(!enemies.includes(decoys[0]));assert.equal(kills,0);
-  decoys[1].age=3;step();assert.ok(!enemies.includes(decoys[1]));
+  decoys[1].o.position.z=3;
+  movePatrol(decoys[1],.01);movePatrol(decoys[1],.01);
+  assert.equal(parcels.filter(p=>p.hazard==='Decoy bomb').length,1);
+  decoys[1].age=3.5;step();assert.ok(!enemies.includes(decoys[1]));
   start();assert.equal(nextPatrol,0);
 
+  // A tracer is consumed by its first contact. Damage belongs to that elf.
+  start();recruit();
+  function tracer(x) {
+    const o=new T.Object3D();o.position.set(x,1,9);
+    aceRounds.push({o,velocity:new T.Vector3(0,0,24)});
+    updateAceRounds(.06);
+    assert.equal(aceRounds.length,0);
+  }
+  tracer(0);tracer(-.67);tracer(0);assert.equal(count,2);
+  protectedUntil=elapsed+.25;tracer(0);protectedUntil=0;
+  tracer(0);assert.equal(count,1);
+  assert.equal(team.children[0].userData.gunHits,1);
+  assert.equal(report.losses['Ace gun'],1);
+  recruit();assert.equal(team.children[1].userData.gunHits,undefined);
+
+  start();elapsed=35;nextPatrol=1;fieldPatrol();
+  const roller=enemies.find(e=>e.kind==='moth');
+  const incomingShot=new T.Object3D();
+  incomingShot.position.copy(roller.o.position);incomingShot.position.z+=4;
+  bullets.push({o:incomingShot,speed:24});
+  movePatrol(roller,.15);
+  assert.ok(roller.rollTime>0 && Math.abs(roller.o.position.x-roller.entryX)>.3);
+  assert.ok(Math.abs(roller.o.rotation.z)>.5);
+  roller.o.position.set(0,2,9.8);shot=10;step();
+  assert.equal(count,1);
+  roller.o.position.z=14;advanceGame(.016);
+  assert.equal(hp,97);assert.equal(report.breaches,1);
+
+  start();for(let i=0;i<6;i++)recruit();
+  elapsed=44;nextPatrol=2;fieldPatrol();
+  const diver=enemies.find(e=>e.kind==='ace');
+  diver.o.position.z=1;movePatrol(diver,.016);
+  const locked=diver.diveTarget.clone();
+  team.position.x=xTarget=4;movePatrol(diver,.016);
+  assert.ok(diver.diveTarget.equals(locked));
+  team.position.x=xTarget=0;diver.o.position.z=locked.z;shot=10;
+  advanceGame(.016);
+  assert.ok(report.losses['Ace crash']>=2);
+  assert.ok(!enemies.includes(diver));
+  assert.equal(hp,100);
+
+  start();const bomber=enemy(0,3,'courier');dropFlybyBomb(bomber);
+  const landing=parcels[0].target.clone();team.position.x=4;
+  updateParcels(.85);
+  assert.ok(parcels[0].target.equals(landing));
+  assert.ok(particles.some(p=>p.o.isSprite));
+  updateParcels(.45);assert.equal(count,1);
+  dropFlybyBomb(bomber);updateParcels(1.3);
+  assert.equal(report.losses['Courier bomb'],1);
+  start();
   function run(pilot) {
     start();let peak=0;
     for(let i=0;i<SHIFT_SECONDS*60+2 && state==='playing';i++){

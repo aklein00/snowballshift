@@ -117,14 +117,15 @@ function hitCrew(position, halfWidth, halfDepth, hazard, round=false, limit=Infi
     lost++;
     if (lost===limit) break;
   }
-  if (lost) {
-    report.loss(hazard, lost);
-    count = team.children.length;
-    $('squad').textContent = count;
-    toast(hazard + ' hit · −' + lost + ' crew');
-    cue('elf-loss');
-  }
+  if (lost) recordCrewLoss(hazard,lost);
   return lost;
+}
+function recordCrewLoss(hazard,lost) {
+  report.loss(hazard,lost);
+  count=team.children.length;
+  $('squad').textContent=count;
+  toast(hazard+' hit · −'+lost+' crew');
+  cue('elf-loss');
 }
 recruit();
 function toast(t){$('toast').textContent=t;toastT=2}
@@ -149,12 +150,15 @@ flashContext.fillRect(0,0,32,32);
 const flashMaterial = new T.SpriteMaterial({
   map:new T.CanvasTexture(flashTexture), blending:T.AdditiveBlending, depthWrite:false, toneMapped:false
 });
-function elfPop(x,y,z) {
+function glowPuff(x,y,z,size,life) {
   const flash = new T.Sprite(flashMaterial);
   flash.position.set(x,y,z);
-  flash.scale.setScalar(1.35);
+  flash.scale.setScalar(size);
   scene.add(flash);
-  particles.push({o:flash,vx:0,vy:0,vz:0,life:.14,shrink:1.35/.14});
+  particles.push({o:flash,vx:0,vy:0,vz:0,life,shrink:size/life});
+}
+function elfPop(x,y,z) {
+  glowPuff(x,y,z,1.35,.14);
   for (let i=0;i<5;i++) {
     const angle=i*Math.PI*2/5 + Math.random()*.4;
     const o=new T.Mesh(box,sparkMaterial);
@@ -186,12 +190,12 @@ const types = {
   imp:     {name:'Snow imp', hp:1, size:.72, breach:5},
   shield:  {name:'Ice Shield Brute', hp:8, size:1.7, breach:5},
   captain: {name:'Rime Captain', volleyArmor:true, hp:136, size:2.25, breach:18},
-  lobber:  {name:'Parcel Lobber', hp:22, size:1.6, breach:10},
+  lobber:  {name:'Parcel Lobber', hp:22, size:2.2, breach:10},
   pincer:  {name:'Frost Pincer', volleyArmor:true, hp:16, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', volleyArmor:true, hp:9, size:1, breach:3},
-  ace:     {name:'Bellwing Ace', volleyArmor:true, hp:24, size:1.4, breach:5},
-  courier: {name:'Twin-Tail Courier', volleyArmor:true, hp:27, size:1.45, breach:5},
-  decoy:   {name:'Courier decoy', hp:1, size:.65, breach:0},
+  moth:    {name:'Ribbon Moth', flying:true, volleyArmor:true, hp:9, size:1, breach:3},
+  ace:     {name:'Bellwing Ace', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
+  courier: {name:'Twin-Tail Courier', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
+  decoy:   {name:'Courier decoy', flying:true, hp:1, size:.65, breach:0},
   boss:    {name:'Snowboss', hp:250, size:2.3, breach:45}
 };
 function syncCrowd() {
@@ -243,7 +247,7 @@ function enemy(x,z,kind='imp') {
   const type = types[kind];
   const o = new T.Group();
   o.position.set(x,0,z);
-  o.scale.setScalar(kind==='shield' ? 1.95 : kind==='boss' ? 1.3 : 1.21);
+  o.scale.setScalar(kind==='lobber' ? 2 : kind==='shield' ? 1.95 : kind==='boss' ? 1.3 : 1.21);
   const e = {o,kind,s:type.size,hp:type.hp,phase:snowSerial*1.73,
     tint:snowTints[snowSerial++ % snowTints.length]};
   if (kind !== 'imp') {
@@ -257,6 +261,8 @@ function enemy(x,z,kind='imp') {
       e.bar.appendChild(e.fill);
       healthLayer.appendChild(e.bar);
     }
+    if (kind==='ace') {e.gunTimer=.7;e.burstLeft=0;}
+    if (kind==='moth') {e.rollTime=0;e.evadeAfter=0;e.weave=0;}
     if (kind === 'lobber') e.cooldown = 1.5;
   }
   enemies.push(e);
@@ -283,27 +289,141 @@ function movePatrol(e, dt) {
     // All members take the same sideways step, then hold their rank.
     pos.x=e.entryX+1.25*T.MathUtils.clamp(2*Math.sin(1.8*e.age),-1,1);
   } else if (e.kind==='moth') {
-    pos.x=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
-    pos.y=.55+.18*Math.sin(6*e.age);
-    e.o.rotation.z=e.side*.17*Math.sin(6*e.age);
+    moveMoth(e,dt);
   } else if (e.kind==='ace') {
-    pos.x=e.side*3.9*Math.sin(1.05*e.age);
-    pos.y=1.15+.18*Math.cos(2.1*e.age);
-    e.o.rotation.z=-e.side*.48*Math.cos(1.05*e.age);
+    moveAce(e,dt);
   } else if (e.kind==='courier') {
     pos.x=e.side*Math.min(4,-4+e.age*1.2);
-    pos.y=.95;
+    pos.y=2.1;
     e.o.rotation.y=e.side*.23;
-    if (e.decoys<2 && e.age>=1.4+e.decoys*2.1) {
+    if (e.decoys<2 && pos.z>=-12+e.decoys*8) {
       const d=enemy(pos.x,pos.z-.7,'decoy');
       Object.assign(d,{age:0,entryX:pos.x,side:e.decoys ? -1 : 1});
       d.o.scale.setScalar(.57);
-      d.o.position.y=.75;
+      d.o.position.y=1.75;
       e.decoys++;
     }
   } else if (e.kind==='decoy') {
-    pos.x=T.MathUtils.clamp(e.entryX+e.side*.7*e.age,-5.3,5.3);
-    pos.y=.75;
+    pos.x=T.MathUtils.clamp(e.entryX+e.side*.9*e.age,-5.3,5.3);
+    pos.y=1.75;
+  }
+  if ((e.kind==='courier' || e.kind==='decoy') && !e.bombDropped && pos.z>=3) {
+    dropFlybyBomb(e);
+    e.bombDropped=true;
+    report.event(elapsed,e.kind==='courier' ? 'Courier released its bomb' : 'Decoy released its bomb');
+  }
+}
+function moveMoth(e,dt) {
+  const p=e.o.position;
+  if (p.z>=3) {
+    // Commit to the workshop approach, giving the crew a final clean shot.
+    p.x=T.MathUtils.damp(p.x,0,3,dt);
+    p.y=Math.max(.1,1.65*(14-p.z)/11);
+    e.o.rotation.set(.48,0,0);
+    return;
+  }
+  if (e.age>=e.evadeAfter) {
+    const incoming=bullets.find(b=>{
+      const dz=b.o.position.z-p.z;
+      return dz>0 && dz<.48*(b.speed+(e.speed??5)) && Math.abs(b.o.position.x-p.x)<.72;
+    });
+    if (incoming) {
+      const dx=p.x-incoming.o.position.x;
+      e.rollDir=Math.abs(dx)<.12 ? e.side : Math.sign(dx);
+      if (Math.abs(p.x+1.7*e.rollDir)>5) e.rollDir*=-1;
+      e.rollFrom=e.weave;
+      e.rollTime=.38;
+      e.evadeAfter=e.age+1.05;
+    }
+  }
+  const diagonal=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
+  const beat=(e.age+.45*(1+e.side))%3.1;
+  let bank=.24*Math.sin(6*e.age)+e.side*2*Math.PI*T.MathUtils.smoothstep(beat,.25,.98);
+  if (e.rollTime>0) {
+    e.rollTime=Math.max(0,e.rollTime-dt);
+    const turn=T.MathUtils.smoothstep(1-e.rollTime/.38,0,1);
+    e.weave=e.rollFrom+1.7*e.rollDir*turn;
+    bank+=e.rollDir*2*Math.PI*turn;
+  } else e.weave=T.MathUtils.damp(e.weave,0,1.5,dt);
+  p.x=T.MathUtils.clamp(diagonal+e.weave,-5.2,5.2);
+  p.y=1.45+.22*Math.sin(6*e.age);
+  e.o.rotation.z=bank;
+}
+const aceRounds=[];
+const tracerMaterial=new T.MeshBasicMaterial({color:0xffc764,toneMapped:false});
+function aimAtCrew(blastRadius=0) {
+  // Pick an occupied spot near the center of the surviving formation.
+  const center=new T.Vector3();
+  for (const elf of team.children) center.add(elf.position);
+  center.divideScalar(count);
+  let nearest=null,bestCount=-1,bestDistance=Infinity;
+  for (const elf of team.children) {
+    let nearby=0;
+    if (blastRadius) {
+      for (const other of team.children) {
+        if (Math.hypot(elf.position.x-other.position.x,elf.position.z-other.position.z)<=blastRadius+.24) nearby++;
+      }
+    }
+    const distance=elf.position.distanceToSquared(center);
+    if (nearby>bestCount || (nearby===bestCount && distance<bestDistance)) {
+      nearest=elf;bestCount=nearby;bestDistance=distance;
+    }
+  }
+  return new T.Vector3(team.position.x+nearest.position.x,1,team.position.z+nearest.position.z);
+}
+function moveAce(e,dt) {
+  const pos=e.o.position;
+  if (pos.z>=1 && !e.diveTarget) {
+    e.diveTarget=aimAtCrew(1.05);
+    e.diveStart=pos.clone();
+  }
+  if (e.diveTarget) {
+    const distance=Math.max(.01,e.diveTarget.z-e.diveStart.z);
+    const t=T.MathUtils.clamp((pos.z-e.diveStart.z)/distance,0,1);
+    pos.x=T.MathUtils.lerp(e.diveStart.x,e.diveTarget.x,t);
+    pos.y=2.25*(1-t);
+    e.o.rotation.set(.4,Math.atan2(e.diveTarget.x-e.diveStart.x,e.diveTarget.z-e.diveStart.z),0);
+    return;
+  }
+  pos.x=e.side*3.9*Math.sin(1.05*e.age);
+  pos.y=2.25+.18*Math.cos(2.1*e.age);
+  e.o.rotation.z=-e.side*.48*Math.cos(1.05*e.age);
+  e.gunTimer-=dt;
+  if (e.gunTimer>0) return;
+  if (!e.burstLeft) {e.burstLeft=5;e.aim=aimAtCrew();}
+  const o=new T.Mesh(box,tracerMaterial);
+  o.position.copy(pos);o.position.y+=.55;o.position.z+=.6;
+  const velocity=e.aim.clone().sub(o.position).normalize().multiplyScalar(24);
+  o.scale.set(.09,.09,.55);
+  o.lookAt(e.aim);scene.add(o);
+  aceRounds.push({o,velocity});
+  cue('ace-shot');
+  e.burstLeft--;
+  e.gunTimer=e.burstLeft ? .13 : 1.2;
+}
+function updateAceRounds(dt) {
+  for (let i=aceRounds.length-1;i>=0;i--) {
+    const {o,velocity}=aceRounds[i],p=o.position;
+    const oldX=p.x,oldZ=p.z;
+    p.addScaledVector(velocity,dt);
+    let target,first=Infinity;
+    if (p.z>=team.position.z-.32) {
+      for (const elf of team.children) {
+        const z=team.position.z+elf.position.z;
+        if (oldZ>z+.32 || p.z<z-.32 || z>=first) continue;
+        const t=T.MathUtils.clamp((z-oldZ)/(p.z-oldZ || 1),0,1);
+        if (Math.abs(T.MathUtils.lerp(oldX,p.x,t)-team.position.x-elf.position.x)>.29) continue;
+        target=elf;first=z;
+      }
+    }
+    if (target && elapsed>=protectedUntil) {
+      const x=team.position.x+target.position.x;
+      target.userData.gunHits=(target.userData.gunHits||0)+1;
+      if (target.userData.gunHits===3) {
+        elfPop(x,.85,first);team.remove(target);recordCrewLoss('Ace gun',1);
+      } else glowPuff(x,.85,first,.7,.1);
+    }
+    if (target || p.z>15) {scene.remove(o);aceRounds.splice(i,1);}
   }
 }
 function flankInterval(time,crew) {
@@ -313,15 +433,28 @@ function flankInterval(time,crew) {
 function launchParcel(vehicle) {
   const aim = team.children[Math.floor(team.children.length / 2)].position;
   const target = new T.Vector3(team.position.x + aim.x, .2, team.position.z + aim.z);
-  const marker = new T.Mesh(markerGeometry, markerMaterial);
-  marker.rotation.x = -Math.PI/2;
-  marker.position.copy(target); scene.add(marker);
-  // The approved scoop opens above and behind the cab.
-  const origin = vehicle.o.localToWorld(new T.Vector3(.18,2.04,-.55));
-  const parcel = mesh(box,0xf78335,origin.x,origin.y,origin.z,.57);
+  const origin=vehicle.o.localToWorld(new T.Vector3(.18,2.04,-.55));
+  const parcel=mesh(box,0xf78335,origin.x,origin.y,origin.z,.57);
   mesh(box,0xffdfa2,0,0,0,.25,1.03,1.03,parcel);
-  parcels.push({o:parcel,marker,origin,target,age:0});
+  trackPayload(parcel,origin,target,'Parcel blast',1.8,.81,5);
   report.lobs++;
+}
+function trackPayload(o,origin,target,hazard,duration,radius,arc) {
+  const marker=new T.Mesh(markerGeometry,markerMaterial);
+  marker.rotation.x=-Math.PI/2;
+  marker.scale.setScalar((radius+.24)/1.05);
+  marker.position.copy(target);scene.add(marker);
+  parcels.push({o,marker,origin,target,hazard,duration,radius,arc,age:0,trail:0});
+}
+function dropFlybyBomb(e) {
+  const small=e.kind==='decoy';
+  const origin=e.o.position.clone();origin.y+=.65;
+  const target=aimAtCrew();
+  target.y=.2;
+  const width=small ? .24 : .38;
+  const bomb=mesh(sphere,0x4c5860,origin.x,origin.y,origin.z,width,small ? .31 : .48,width);
+  mesh(box,0xe4ab53,0,.8,0,.6,.3,1.65,bomb);
+  trackPayload(bomb,origin,target,small?'Decoy bomb':'Courier bomb',small ? 1.05 : 1.25,small ? .43 : .85,.35);
 }
 function removeParcel(index) {
   const p = parcels[index];
@@ -332,13 +465,22 @@ function updateParcels(dt) {
   for (let i = parcels.length - 1; i >= 0; i--) {
     const p = parcels[i];
     p.age += dt;
-    const t = Math.min(1,p.age / 1.8);
+    const t = Math.min(1,p.age / p.duration);
     p.o.position.lerpVectors(p.origin,p.target,t);
-    p.o.position.y += 20*t*(1-t);
+    p.o.position.y += 4*p.arc*t*(1-t);
     p.o.rotation.x = t*6;
-    if (t < 1) continue;
+    if (t < 1) {
+      p.trail-=dt;
+      if(t>.45 && p.trail<=0) {
+        glowPuff(p.o.position.x,p.o.position.y,p.o.position.z,.78,.22);
+        p.trail=.065;
+      }
+      continue;
+    }
+    glowPuff(p.target.x,.5,p.target.z,2.8*p.radius,.22);
+    cue('payload-thump');
     burst(p.target.x,p.target.z,0xf98c44,12);
-    hitCrew(p.target,.81,.81,'Parcel blast',true);
+    hitCrew(p.target,p.radius,p.radius,p.hazard,true);
     removeParcel(i);
   }
 }
@@ -538,7 +680,7 @@ function start(){measureNextFrame=false;report=new RunReport();outcome='';$('cop
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
-for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
+for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,aceRounds,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
 function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
 $('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};$('sound').onclick=()=>{
   soundEnabled(!soundOn);
@@ -718,11 +860,12 @@ function poseCrew(dt, crewVx) {
   showContactGrace();
   if (elapsed >= protectedUntil) {
     for (const e of enemies) {
+      if (types[e.kind].flying && !e.diveTarget) continue;
       anticipate(e.o.position,e.vx||0,e.speed||0,e.s*.6,e.s*.7,crewVx);
     }
     for (const g of gates) if (g.type==='crate') anticipate(g.o.position,0,3.6,1.54,.45,crewVx);
     for (const p of flankShots) anticipate(p.o.position,p.velocity.x,p.velocity.z,.16,.27,crewVx);
-    for (const p of parcels) if (p.age>=1.8-FLINCH_LEAD) anticipate(p.target,0,0,.81,.81,crewVx);
+    for (const p of parcels) if (p.age>=p.duration-FLINCH_LEAD) anticipate(p.target,0,0,p.radius,p.radius,crewVx);
   }
   for (const elf of team.children) {
     const m=elf.userData;
@@ -828,6 +971,7 @@ for (const g of gates) {
 }
 if (!count) { hud(); finish(false); return; }
 updateFlankShots(dt);
+updateAceRounds(dt);
 updateParcels(dt);
 if (!count) { hud(); finish(false); return; }
 for (let i = enemies.length - 1; i >= 0; i--) {
@@ -843,18 +987,36 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     e.cooldown -= dt;
     if (e.cooldown <= 0) {launchParcel(e); e.cooldown = 3.8;}
   }
+  if (e.kind==='moth' && e.o.position.z>=3) speed=9.5;
+  if (e.diveTarget) speed=11;
+  if (e.kind==='decoy') speed=8;
   const oldX=e.o.position.x;
   e.speed=speed;
   e.o.position.z += dt * speed;
   e.o.position.y = Math.abs(Math.sin(elapsed * 4 + e.phase)) * .12;
+  if (e.kind==='lobber') {
+    e.o.position.y=.045*Math.abs(Math.sin(elapsed*14));
+    e.o.rotation.z=.027*Math.sin(elapsed*11);
+  }
   if (e.kind === 'captain') e.o.position.x = 3*Math.sin((elapsed-22)*.85);
   if (e.age!==undefined) movePatrol(e,dt);
-  if (e.kind==='decoy' && (e.age>=3 || e.o.position.z>=8)) {
-    scene.remove(e.o); enemies.splice(i,1); continue;
+  if (e.diveTarget && e.o.position.z>=e.diveTarget.z) {
+    const {x,z}=e.diveTarget;
+    hitCrew(e.diveTarget,1.05,1.05,'Ace crash',true);
+    burst(x,z,0xf9a142,14);glowPuff(x,.65,z,3.1,.24);cue('payload-thump');
+    report.event(elapsed,'Bellwing Ace crashed');
+    e.bar.remove();scene.remove(e.o);enemies.splice(i,1);
+    if (!count) {hud();finish(false);return;}
+    continue;
+  }
+  if ((e.kind==='decoy' && e.age>=3.5) ||
+      ((e.kind==='courier' || e.kind==='decoy') && e.o.position.z>14)) {
+    if (e.kind==='courier') report.event(elapsed,'Courier completed its flyby');
+    e.bar?.remove();scene.remove(e.o);enemies.splice(i,1);continue;
   }
   if (e.kind === 'boss') e.o.position.x = Math.sin(elapsed * .7) * 3.3;
   e.vx = dt>0 ? (e.o.position.x-oldX)/dt : 0;
-  if (e.o.position.z > 8 && elapsed >= protectedUntil) {
+  if (e.o.position.z > 8 && !types[e.kind].flying && elapsed >= protectedUntil) {
     const lost = hitCrew(e.o.position,e.s*.6,e.s*.7,types[e.kind].name,false,1);
     if (lost) protectedUntil = elapsed + CONTACT_GRACE;
   }
@@ -865,6 +1027,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     report.breaches++;
     if (e.enteredAt!==undefined) report.encounter(types[e.kind].name,elapsed-e.enteredAt,true);
     if (e.kind === 'captain' || e.kind === 'boss') report.event(elapsed,types[e.kind].name+' breached');
+    if (e.kind==='moth') {glowPuff(e.o.position.x,.7,13,3,.22);cue('payload-thump');}
     burst(e.o.position.x, 13, 0xc95340);
     scene.remove(e.o);
     enemies.splice(i, 1);
