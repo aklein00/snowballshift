@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
+import { registerEnemyMotion, poseSequence } from './enemy-motion.js';
 import { buildModel } from './models.js';
 
 // Bake the concept models once so an entire character uses one draw call.
@@ -45,19 +46,9 @@ function crewGeometry(group) {
 const paint = new T.MeshStandardMaterial({vertexColors:true, roughness:1});
 const models = new Map();
 const loadedModels = new Map();
-const enemyKinds = ['imp','shield','unshielded','boss','captain','lobber','pincer','moth','ace','courier'];
-export function registerEnemies(group) {
-  // Each approved enemy is packed into one vertex-colored mesh for the game.
-  const entries = enemyKinds.map(kind => {
-    const model = group.getObjectByName(kind);
-    if (!model?.isMesh || !model.geometry.hasAttribute('color')) {
-      throw new Error(`Missing enemy model: ${kind}`);
-    }
-    return [kind,model.geometry];
-  });
-  for (const [kind,geometry] of entries) loadedModels.set(kind,geometry);
-}
 export function actor(kind,tier=1) {
+  const clip = poseSequence(kind);
+  if (clip) return new T.Mesh(clip.poses[0].geometry,paint);
   if (loadedModels.has(kind)) return new T.Mesh(loadedModels.get(kind), paint);
   const key=kind+tier;
   if (!models.has(key)) models.set(key, (kind === 'foreman' || kind === 'loader' ? crewGeometry : bake)(buildModel(kind,tier)));
@@ -119,15 +110,15 @@ function reviewLighting(texture) {
 export async function lanternBridge(scene, renderer) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new T.TextureLoader();
-  const [file, valley, lighting, foreman, snowLoader, enemyRoster] = await Promise.all([
+  const [file, valley, lighting, foreman, snowLoader, enemyMotion] = await Promise.all([
     loader.loadAsync(new URL('./art/models/lantern-environment.glb',import.meta.url).href),
     textures.loadAsync(new URL('./art/winter-valley.webp',import.meta.url).href),
     textures.loadAsync(new URL('./art/dispatch-lighting.webp',import.meta.url).href),
     loader.loadAsync(new URL('./art/models/elf-foreman.glb',import.meta.url).href),
     loader.loadAsync(new URL('./art/models/red-elf.glb',import.meta.url).href),
-    loader.loadAsync(new URL('./art/models/enemy-roster.glb',import.meta.url).href)
+    loader.loadAsync(new URL('./art/models/enemy-motion.glb',import.meta.url).href)
   ]);
-  registerEnemies(enemyRoster.scene);
+  registerEnemyMotion(enemyMotion.scene);
   loadedModels.set('foreman', crewGeometry(foreman.scene));
   loadedModels.set('loader', crewGeometry(snowLoader.scene));
   const landscape = file.scene.getObjectByName('Landscape');
