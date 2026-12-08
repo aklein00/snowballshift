@@ -13,6 +13,14 @@ export class RunReport {
     this.lobs = 0;
     this.losses = {};
     this.near = 0;
+    this.frames = 0;
+    this.frameMillis = 0;
+    this.slowFrames = 0;
+  }
+  frame(milliseconds) {
+    this.frames++;
+    this.frameMillis += milliseconds;
+    if (milliseconds > 50) this.slowFrames++;
   }
   event(time, message) {
     this.events.push(time.toFixed(1) + 's ' + message);
@@ -23,7 +31,8 @@ export class RunReport {
   row(time, crew, upgrades, integrity) {
     const losses = Object.entries(this.losses).map(([name,n]) => name + ' ×' + n).join(', ');
     return [this.from.toFixed(1) + '–' + time.toFixed(1), crew, upgrades, integrity, this.recruits, this.down,
-      this.near.toFixed(1), this.breaches, this.lobs, losses || '—'].join(' | ');
+      this.near.toFixed(1), this.breaches, this.lobs, losses || '—',
+      this.frameMillis ? Math.round(1000*this.frames/this.frameMillis) : '—', this.slowFrames].join(' | ');
   }
   sample(time, dt, near, crew, upgrades, integrity) {
     if (near) this.near += dt;
@@ -35,8 +44,8 @@ export class RunReport {
   format(time, outcome, crew, upgrades, integrity) {
     const rows = [...this.rows];
     if (!rows.length || time > this.from + .00001) rows.push(this.row(time, crew, upgrades, integrity));
-    return ['Snowy Shift v0.11 | ' + outcome + ' at ' + time.toFixed(1) + 's',
-      'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause',
+    return ['Snowy Shift v0.12 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+      'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms',
       ...rows, 'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
   }
 }
