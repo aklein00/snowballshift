@@ -229,11 +229,61 @@ export function check(assert, voices) {
   assert.equal(shield.hp,types.shield.hp-3);
   const recovery=poseSequence('shieldless').poses;
   assert.equal(armorMesh.geometry,recovery[0].geometry);
-  assert.equal(enemyPose(shield,elapsed+20),recovery.at(-1).geometry);
+  assert.ok(poseSequence('shieldlessWalk').poses.some(p=>p.geometry===enemyPose(shield,elapsed+20)));
   assert.ok(recovery.at(-1).geometry.index.count>intact[0].index.count*.32);
   damageMonster(enemies.indexOf(shield),shield.hp);
   assert.ok(!enemies.includes(shield));
 
+  start();
+  const marching=enemy(3,-16,'shield');
+  const before=marching.walkTime;
+  advanceGame(.04);
+  assert.ok(marching.walkTime>before);
+  for(let hit=0;hit<3;hit++) damageMonster(enemies.indexOf(marching));
+  const breakZ=marching.o.position.z;
+  for(let i=0;i<12;i++) advanceGame(.04);
+  assert.equal(marching.o.position.z,breakZ);
+  for(let i=0;i<32;i++) advanceGame(.04);
+  assert.ok(marching.o.position.z>breakZ);
+  assert.ok(poseSequence('shieldlessWalk').poses.some(p=>p.geometry===marching.o.children[0].geometry));
+  start();
+  const closeBoss=enemy(0,9,'boss');
+  advanceGame(.016);
+  assert.equal(count,1);
+  assert.ok(!closeBoss.swing);
+  assert.ok(poseSequence('bossWalk').poses.some(p=>p.geometry===closeBoss.o.children[0].geometry));
+
+  // Exercise both chiefs from their real entry positions to the front rank.
+  // Walking, contact and recovery have separate clocks; dodging commits no hit.
+  for (const kind of ['captain','boss']) {
+    for (const edge of [-4.6,4.6]) {
+      start();team.position.x=xTarget=edge;
+      for(let i=0;i<4;i++) recruit();
+      const chief=enemy(0,kind==='boss' ? -42 : -26,kind);
+      const stepChief=()=>{elapsed+=1/60;moveMelee(chief,1/60);};
+      const walk=poseSequence(kind+'Walk').poses;
+      assert.ok(walk.some(p=>p.geometry===enemyPose(chief,elapsed)));
+      while (!chief.swing && elapsed<20) stepChief();
+      assert.ok(chief.swing && chief.planted && chief.o.position.z<team.position.z);
+      const planted=chief.o.position.clone();
+      while (!chief.swing.resolved && elapsed<20) {
+        assert.equal(count,5);
+        stepChief();
+        assert.ok(chief.o.position.equals(planted));
+      }
+      assert.equal(count,4);
+      const first=chief.swing;
+      while (chief.swing===first) {stepChief();assert.equal(count,4);}
+      for(let i=0;i<400 && !chief.swing;i++) stepChief();
+      assert.ok(chief.swing);
+      if (kind==='captain') assert.ok(first.stroke.x*chief.swing.stroke.x<0);
+      team.position.x=-edge;stepChief();
+      assert.equal(chief.swing,null);
+      assert.equal(count,4);
+      assert.ok(!chief.planted && walk.some(p=>p.geometry===enemyPose(chief,elapsed)));
+    }
+  }
+  start();
   const vehicle = enemy(-3,-10,'lobber');
   vehicle.cooldown=.23;
   assert.notEqual(enemyPose(vehicle,elapsed),poseSequence('lobber').poses[0].geometry);

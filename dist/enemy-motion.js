@@ -1,13 +1,15 @@
 // Each pair is an approved Blender frame and its exposure in 24ths of a second.
 // The renderer selects a complete silhouette and holds it until the next exposure.
+const walk = [1,4,7,10,13,16,19,22].map(frame=>[frame,3]);
 export const exposures = {
-  imp: [[1,4],[5,4],[10,3],[16,4],[22,4],[26,3],[29,4],[36,4]],
-  shield: [[1,5],[6,4],[10,4],[17,5],[10,4],[6,4]],
+  imp: walk,
+  shield: walk,
+  shieldlessWalk:walk, bossWalk:walk, captainWalk:walk,
   shieldless: [[21,3],[25,3],[29,4],[34,4],[40,4],[47,4],[53,5],[59,5]],
   captain: [[1,4],[8,4],[13,4],[17,5],[21,3],[24,4],[29,4],[34,5],[40,4],[45,4],[48,5],[53,3],[57,4],[61,4],[65,4],[70,4]],
   lobber: [[1,4],[8,4],[12,4],[15,4],[17,3],[21,4],[24,3],[28,4],[34,4],[38,5]],
   boss: [[1,5],[8,4],[13,4],[18,4],[22,6],[26,3],[28,3],[32,5],[35,4],[41,5],[47,4],[53,4],[60,4],[65,6]],
-  pincer: [[1,4],[7,4],[12,4],[17,3],[22,4],[28,4],[34,5],[39,4],[42,4],[46,3]],
+  pincer: walk,
   moth: [[1,4],[7,3],[10,3],[13,4],[16,3],[18,3],[23,4],[27,4],[31,3],[35,4],[40,4],[45,4]],
   ace: [[1,3],[6,3],[9,4],[13,3],[16,4],[20,3],[22,3],[25,4],[29,4],[34,3],[38,4],[42,3],[46,4],[51,3],[55,4],[60,3],[64,3]],
   courier: [[1,4],[5,3],[9,4],[13,3],[17,3],[20,3],[23,3],[26,3],[28,4],[32,3],[36,4],[40,3],[45,3],[48,3],[51,3],[53,4],[58,3],[62,4],[65,3],[70,4],[75,3],[78,4]]
@@ -36,13 +38,33 @@ export function heldPose(kind, seconds, loop=true) {
   return (poses.find(pose => t < pose.end) ?? poses[poses.length-1]).geometry;
 }
 
+// The contact positions are the tips of the striking claws in the packed
+// attack poses, in bridge units at the playable model scales.
+export function meleeStroke(kind, alternate=false) {
+  const clip=clips.get(kind);
+  const second=kind==='captain' && alternate;
+  const start=second ? clip.poses[6].end : 0;
+  const impactIndex=kind==='boss' ? 7 : second ? 12 : 5;
+  const end=kind==='captain' && !second ? clip.poses[7].end : clip.duration;
+  return {start, impact:clip.poses[impactIndex-1].end-start, duration:end-start,
+    x:kind==='boss' ? -1.78 : second ? -.63 : .69,
+    z:kind==='boss' ? 1.12 : 2.04};
+}
+
 // Keep attack contacts on the simulation clock. Only freely cycling motion
 // takes the spawn offset, so an individual never releases a payload early.
 export function enemyPose(e, elapsed) {
   const age = elapsed-e.enteredAt;
   const clock = age*e.poseRate+e.poseOffset;
-  if (e.kind === 'shield' && e.shieldHits === 3)
-    return heldPose('shieldless',elapsed-e.brokenAt,false);
+  if (e.swing) return heldPose(e.kind,e.swing.stroke.start+elapsed-e.swing.started,false);
+  if (e.planted) return heldPose(e.kind,0,false);
+  if (e.kind==='shield' && e.shieldHits===3) {
+    const time=elapsed-e.brokenAt;
+    if (time<clips.get('shieldless').duration) return heldPose('shieldless',time,false);
+    return heldPose('shieldlessWalk',e.walkTime);
+  }
+  if (e.kind==='boss' || e.kind==='captain') return heldPose(e.kind+'Walk',e.walkTime);
+  if (e.walkTime!==undefined) return heldPose(e.kind,e.walkTime);
   if (e.kind === 'lobber') {
     const release = clips.get('lobber').poses[3].end;
     const recovery = elapsed-e.releasedAt;

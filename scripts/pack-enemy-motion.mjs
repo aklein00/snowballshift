@@ -10,9 +10,11 @@ import {exposures} from '../dist/enemy-motion.js';
 
 const [source, output] = process.argv.slice(2);
 const models = {
-  imp:['Snow Imp',1.06], shield:['Ice Shield Brute',.78], captain:['Rime Captain',1.08],
+  imp:['Snow Imp walk',1.06], shield:['Ice Shield Brute walk',.78], shieldless:['Ice Shield Brute',.78],
+  captainWalk:['Rime Captain walk',1.08],bossWalk:['Abominable Snowboss walk',1.1],
+  captain:['Rime Captain',1.08],
   lobber:['Parcel Lobber',1.12], boss:['Abominable Snowboss',1.1],
-  pincer:['Frost Pincer',.88,'Motion_root'], moth:['Ribbon Moth',1,'Diagonal_flight_and_bank'],
+  pincer:['Frost Pincer walk',.88], moth:['Ribbon Moth',1,'Diagonal_flight_and_bank'],
   ace:['Bellwing Ace',.96,'Airframe_roll_and_S-curve'], courier:['Twin-Tail Courier',1,'Carrier_flight']
 };
 globalThis.FileReader = class {
@@ -74,12 +76,13 @@ for (const [kind,[title,scale,travelNode]] of Object.entries(models)) {
   const shield=scene.getObjectByName('Breakable_shield_only');
   const chips=[];
   scene.traverse(n=>{if(n.name.startsWith('Shield_debris_')) chips.push(n);});
-  if (kind==='shield' && (!shield || chips.length!==12 || !scene.getObjectByName('Permanent_armor_and_upper_body')))
+  if (kind==='shieldless' && (!shield || chips.length!==12 || !scene.getObjectByName('Permanent_armor_and_upper_body')))
     throw Error('Brute must have separate shield, armor and 12 fragments');
-  for (const state of kind==='shield' ? ['shield','shieldless'] : [kind]) {
+  if (kind==='shield' && !shield) throw Error('Missing walking shield');
+  for (const state of kind==='shield' ? ['shield','shieldlessWalk'] : [kind]) {
     for (const frame of new Set(exposures[state].map(p=>p[0]))) {
       action.paused=false;
-      mixer.setTime(frame/24);
+      mixer.setTime((frame+(title.endsWith(' walk') ? .05 : 0))/24);
       if (travel) {travel.position.x=0;travel.position.z=0;}
       // The solo Moth glides sideways. Preserve its full wing and streamer
       // motion while keeping the thorax nearly level during the dodge.

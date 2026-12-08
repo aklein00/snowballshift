@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.js';
 import {cue,fireWeapon,playing,soundEnabled,soundOn} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
-import { enemyPose, poseSequence } from './enemy-motion.js';
+import { enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
 const $=id=>document.getElementById(id),stage=$('stage');
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
@@ -192,16 +192,16 @@ const parcels = [];
 const markerGeometry = new T.RingGeometry(.88, 1.05, 32);
 const markerMaterial = new T.MeshBasicMaterial({color:0xff572e,side:T.DoubleSide});
 const types = {
-  imp:     {name:'Snow imp', hp:1, size:.72, breach:5},
-  shield:  {name:'Ice Shield Brute', hp:8, size:1.7, breach:5},
-  captain: {name:'Rime Captain', volleyArmor:true, hp:136, size:2.25, breach:18},
+  imp:     {stride:3.1,name:'Snow imp', hp:1, size:.72, breach:5},
+  shield:  {stride:3.5,name:'Ice Shield Brute', hp:8, size:1.7, breach:5},
+  captain: {melee:true,stride:2.55,name:'Rime Captain', volleyArmor:true, hp:136, size:2.25, breach:18},
   lobber:  {name:'Parcel Lobber', hp:22, size:2.2, breach:10},
-  pincer:  {name:'Frost Pincer', volleyArmor:true, hp:16, size:1.3, breach:5},
+  pincer:  {stride:3.0,name:'Frost Pincer', volleyArmor:true, hp:16, size:1.3, breach:5},
   moth:    {name:'Ribbon Moth', flying:true, volleyArmor:true, hp:9, size:1, breach:3},
   ace:     {name:'Bellwing Ace', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
   courier: {name:'Twin-Tail Courier', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', flying:true, hp:1, size:.65, breach:0},
-  boss:    {name:'Snowboss', hp:250, size:2.3, breach:45}
+  boss:    {melee:true,stride:3.5,name:'Snowboss', hp:250, size:2.3, breach:45}
 };
 function syncCrowd() {
   for (const batch of crowd.values()) batch.count=0;
@@ -261,6 +261,8 @@ function enemy(x,z,kind='imp') {
     poseOffset:kind==='pincer' ? (serial%2)*.13 : ((serial*5)%13)/24,
     poseRate:1+((serial%5)-2)*.012,releasedAt:-Infinity,
     tint:snowTints[snowSerial++ % snowTints.length]};
+  if (type.stride) e.walkTime=e.poseOffset;
+  if (type.melee) {e.stroke=meleeStroke(kind);e.nextSwingAt=0;}
   if (kind !== 'imp') {
     if (type.flying) e.steering=new T.Euler();
     if (kind==='shield') e.shieldHits=0;
@@ -283,6 +285,81 @@ function enemy(x,z,kind='imp') {
   }
   enemies.push(e);
   return e;
+}
+// Approach the nearest elf in the first occupied row. A moving formation
+// can evade a wind-up by clearing the committed point of impact.
+function frontElf(pos) {
+  let target=null;
+  for (const elf of team.children) {
+    if (!target || elf.position.z<target.position.z ||
+        (elf.position.z===target.position.z &&
+         Math.abs(team.position.x+elf.position.x-pos.x)<Math.abs(team.position.x+target.position.x-pos.x))) target=elf;
+  }
+  return target;
+}
+function meleeInReach(point,radius) {
+  return team.children.some(elf=>Math.hypot(team.position.x+elf.position.x-point.x,
+    team.position.z+elf.position.z-point.z)<=radius+.24);
+}
+function turnTo(o,angle,dt) {
+  const delta=Math.atan2(Math.sin(angle-o.rotation.y),Math.cos(angle-o.rotation.y));
+  o.rotation.y+=T.MathUtils.clamp(delta,-3.6*dt,3.6*dt);
+  return Math.abs(delta)<=3.6*dt+.005;
+}
+function moveMelee(e,dt) {
+  const pos=e.o.position, radius=e.kind==='boss' ? .64 : .56;
+  const swing=e.swing;
+  if (swing) {
+    const age=elapsed-swing.started;
+    if (!swing.resolved && !meleeInReach(swing.point,radius)) {
+      e.swing=null;
+      e.nextSwingAt=elapsed+.12;
+    } else {
+      if (!swing.resolved && age>=swing.stroke.impact) {
+        swing.resolved=true;
+        if (hitCrew(swing.point,radius,radius,types[e.kind].name,true,1))
+          protectedUntil=elapsed+CONTACT_GRACE;
+      }
+      if (age<swing.stroke.duration) return;
+      e.swing=null;
+      e.alternate=!e.alternate;
+      e.stroke=meleeStroke(e.kind,e.alternate);
+      e.nextSwingAt=elapsed+.22;
+    }
+  }
+  const target=frontElf(pos);
+  if (!target) return;
+  const targetX=team.position.x+target.position.x, targetZ=team.position.z+target.position.z;
+  const stroke=e.stroke, reach=Math.hypot(stroke.x,stroke.z);
+  // Leave a little lateral room for the Snowboss's long left arm.
+  const handX=e.kind==='boss' ? -.55 : 0;
+  const handZ=Math.sqrt(reach*reach-handX*handX);
+  const stopZ=targetZ-handZ, speed=e.kind==='boss' ? 3.35 : 2.8;
+  const attackYaw=Math.atan2(handX,handZ)-Math.atan2(stroke.x,stroke.z);
+  e.planted=false;
+  if (pos.z<stopZ-6) {
+    const boss=e.kind==='boss';
+    const lane=(boss ? 3.3 : 3)*Math.sin((elapsed-e.enteredAt)*(boss ? .7 : .85));
+    const sideStep=T.MathUtils.clamp(lane-pos.x,-speed*dt,speed*dt);
+    pos.x+=sideStep;pos.z+=speed*dt;
+    turnTo(e.o,.58*Math.atan2(sideStep,speed*dt),dt);
+    return;
+  }
+  const dx=targetX-handX-pos.x, dz=stopZ-pos.z;
+  const distance=Math.hypot(dx,dz);
+  if (distance>.015) {
+    const fraction=Math.min(1,speed*dt/distance);
+    pos.x+=dx*fraction;pos.z+=dz*fraction;
+    const heading=distance<1.6 ? attackYaw : Math.atan2(dx,dz);
+    turnTo(e.o,heading,dt);
+    if (fraction<1) return;
+  }
+  e.planted=true;
+  if (!turnTo(e.o,attackYaw,dt) || elapsed<e.nextSwingAt) return;
+  // Freeze the strike in world space. There is no homing once the feet plant.
+  const point=new T.Vector3(stroke.x,0,stroke.z).applyQuaternion(e.o.quaternion).add(pos);
+  if (meleeInReach(point,radius))
+    e.swing={stroke,point,started:elapsed,resolved:false};
 }
 function fieldPatrol() {
   const cycle=Math.floor(nextPatrol/guidePatrols.length);
@@ -892,6 +969,11 @@ function poseCrew(dt, crewVx) {
   showContactGrace();
   if (elapsed >= protectedUntil) {
     for (const e of enemies) {
+      if (types[e.kind].melee) {
+        if (e.swing && !e.swing.resolved && e.swing.started+e.swing.stroke.impact-elapsed<FLINCH_LEAD)
+          anticipate(e.swing.point,0,0,.62,.62,crewVx);
+        continue;
+      }
       if (types[e.kind].flying && !e.diveTarget) continue;
       anticipate(e.o.position,e.vx||0,e.speed||0,e.s*.6,e.s*.7,crewVx);
     }
@@ -1013,7 +1095,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     if (count >= 5) throwIce(e);
   }
   let speed = 4.4 + elapsed * .016;
-  if (e.kind === 'boss' || e.kind === 'captain') speed = 2.8;
+  if (e.kind==='shield' && e.shieldHits===3 && elapsed-e.brokenAt<poseSequence('shieldless').duration) speed=0;
   if (e.kind === 'lobber') {
     speed = 2;
     e.cooldown -= dt;
@@ -1022,11 +1104,22 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   if (e.kind==='moth' && e.o.position.z>=3) speed=9.5;
   if (e.diveTarget) speed=11;
   if (e.kind==='decoy') speed=8;
-  const oldX=e.o.position.x;
+  const oldX=e.o.position.x,oldZ=e.o.position.z;
+  if (types[e.kind].melee) {
+    moveMelee(e,dt);
+    speed=dt>0 ? (e.o.position.z-oldZ)/dt : 0;
+  } else {
+    e.o.position.z+=dt*speed;
+    e.speed=speed;
+    if (e.age!==undefined) movePatrol(e,dt);
+  }
   e.speed=speed;
-  e.o.position.z += dt * speed;
-  if (e.kind === 'captain') e.o.position.x = 3*Math.sin((elapsed-22)*.85);
-  if (e.age!==undefined) movePatrol(e,dt);
+  e.vx=dt>0 ? (e.o.position.x-oldX)/dt : 0;
+  if (e.walkTime!==undefined) {
+    const travel=Math.hypot(e.o.position.x-oldX,e.o.position.z-oldZ);
+    e.walkTime+=travel*e.poseRate/types[e.kind].stride;
+  }
+  if (e.kind==='pincer') e.o.rotation.y=.42*Math.atan2(e.vx,speed);
   if (e.kind!=='imp') e.o.children[0].geometry=enemyPose(e,elapsed);
   if (e.diveTarget && e.o.position.z>=e.diveTarget.z) {
     const {x,z}=e.diveTarget;
@@ -1042,9 +1135,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     if (e.kind==='courier') report.event(elapsed,'Courier completed its flyby');
     e.bar?.remove();scene.remove(e.o);enemies.splice(i,1);continue;
   }
-  if (e.kind === 'boss') e.o.position.x = Math.sin(elapsed * .7) * 3.3;
-  e.vx = dt>0 ? (e.o.position.x-oldX)/dt : 0;
-  if (e.o.position.z > 8 && !types[e.kind].flying && elapsed >= protectedUntil) {
+  if (e.o.position.z > 8 && !types[e.kind].flying && !types[e.kind].melee && elapsed >= protectedUntil) {
     const lost = hitCrew(e.o.position,e.s*.6,e.s*.7,types[e.kind].name,false,1);
     if (lost) protectedUntil = elapsed + CONTACT_GRACE;
   }
