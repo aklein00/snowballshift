@@ -8,6 +8,7 @@ globalThis.Audio=class {
   play(){this.paused=false;return Promise.resolve()}
   pause(){this.paused=true}
 };
+import {AnimationMixer,AnimationClip,LoopOnce,Box3} from '../dist/vendor/three.module.js';
 import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
 import {createWatchtowerSanta} from '../dist/watchtower-santa.js';
 import {actor,registerCrew,bake} from '../dist/lantern.js';
@@ -51,13 +52,26 @@ for (const [kind,sequence] of Object.entries(exposures)) {
     assert.deepEqual(mesh.matrixWorld.elements,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   }
 }
+const deathFile=fs.readFileSync(new URL('../dist/art/models/snowboss-collapse.glb',import.meta.url));
+globalThis.testDeath=await new GLTFLoader().parseAsync(deathFile.buffer.slice(deathFile.byteOffset,deathFile.byteOffset+deathFile.byteLength),'');
+for(const kind of ['bossWalk','boss']){
+  const rig=testDeath.scene.clone(),mixer=new AnimationMixer(rig);
+  const entry=mixer.clipAction(AnimationClip.findByName(testDeath.animations,kind)).setLoop(LoopOnce,1);
+  entry.clampWhenFinished=true;entry.play();
+  for(const [frame] of exposures[kind]){
+    entry.paused=false;mixer.setTime(frame/24+.00001);rig.updateMatrixWorld(true);
+    const assembled=new Box3().setFromObject(rig,true);
+    const original=new Box3().setFromObject(guide.scene.getObjectByName(kind+'_'+frame),true);
+    assert.ok(assembled.min.distanceTo(original.min)<.005 && assembled.max.distanceTo(original.max)<.005);
+  }
+}
 const santaFile=fs.readFileSync(new URL('../dist/art/models/santa-tailored.glb',import.meta.url));
 const santaSource=(await new GLTFLoader().parseAsync(santaFile.buffer.slice(santaFile.byteOffset,santaFile.byteOffset+santaFile.byteLength),'')).scene;
 globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
-s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(), santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
+s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
 s+=`
 export function check(assert, voices) {
@@ -369,15 +383,23 @@ export function check(assert, voices) {
   assert.ok(bossDead && !fissure.mesh.visible);
   assert.equal(state,'celebrating');assert.ok($('overlay').hidden);
   const stoppedAt=elapsed, intAtWin=hp, crewAtWin=count, scoreAtWin=kills;
-  const dying=interrupted.o.children[0];
-  const cameraAtHit=camera.position.clone();
-  const silhouette=interrupted.o.quaternion.clone();
-  advanceVictory(.26);
-  assert.ok(dying.material.opacity<1 && !interrupted.o.quaternion.equals(silhouette));
-  const hold=interrupted.o.quaternion.clone(),opacity=dying.material.opacity;
-  advanceVictory(.03);assert.ok(interrupted.o.quaternion.equals(hold));assert.equal(dying.material.opacity,opacity);
-  advanceVictory(.37);assert.ok(camera.position.distanceTo(cameraAtHit)>0);
-  advanceVictory(.46);assert.ok(!interrupted.o.visible && camera.position.equals(cameraAtHit));
+  const cameraAtHit=camera.position.clone(),orientation=interrupted.o.quaternion.clone();
+  const pelvis=interrupted.o.getObjectByName('Pelvis'),chest=interrupted.o.getObjectByName('Chest');
+  const shin=interrupted.o.getObjectByName('FarShin'),thigh=interrupted.o.getObjectByName('FarThigh');
+  const tall=pelvis.position.y;
+  advanceVictory(.30);
+  assert.ok(pelvis.position.y<tall-.4 && shin.quaternion.angleTo(thigh.quaternion)>.55);
+  const hold=chest.quaternion.clone(),opacity=chest.material.opacity;
+  advanceVictory(.04);assert.ok(chest.quaternion.equals(hold));assert.equal(chest.material.opacity,opacity);
+  advanceVictory(.21);
+  const palm=interrupted.o.getObjectByName('NearHand'),elbow=interrupted.o.getObjectByName('NearForearm');
+  const palmAtContact=palm.position.clone(),elbowAtContact=elbow.quaternion.clone(),atBrace=chest.position.y;
+  advanceVictory(.22);assert.ok(chest.material.opacity<.55 && chest.material.opacity>0);
+  assert.ok(palm.position.distanceTo(palmAtContact)<.06 && elbow.quaternion.angleTo(elbowAtContact)>.1);
+  assert.ok(chest.position.y<atBrace-.12);
+  assert.ok(interrupted.o.quaternion.equals(orientation) && camera.position.equals(cameraAtHit));
+  advanceVictory(.20);assert.ok(camera.position.distanceTo(cameraAtHit)>0);
+  advanceVictory(.25);assert.ok(!interrupted.o.visible && camera.position.equals(cameraAtHit));
   update(.04);assert.deepEqual([elapsed,hp,count,kills],[stoppedAt,intAtWin,crewAtWin,scoreAtWin]);
   start();
   const bellBoss=enemy(0,2,'boss');bellBoss.hp=5;

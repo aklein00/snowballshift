@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.js';
 
 // Seconds relative to the lethal hit. The first guitar attack is at 4.20 in holiday-spark.
 export const bellLeadIn = 1.20;
-export const impactTime = .65;
+export const impactTime = 23/24;
 export const guitarHit = 3.0;
 export const resultsTime = 3.65;
 const tau = Math.PI*2;
@@ -107,42 +107,71 @@ function carveSnowflake(){
   return {group,pose};
 }
 
-// Tumble the existing model. Replant its lowest vertex at each held angle so a
-// wide arm contacts the deck before the body settles. Only this actor fades.
-function fallingBoss(root) {
-  const model=root.children[0],paint=model.material.clone();
-  paint.transparent=true;paint.depthWrite=false;paint.stencilWrite=false;
-  model.material=paint;model.castShadow=false;
-  const origin=root.position.clone(),start=root.quaternion.clone(),size=root.scale.clone();
-  model.updateMatrix();
-  const coords=model.geometry.attributes.position,v=new T.Vector3();
-  const side=origin.x>=0?-1:1;
-  const axis=new T.Vector3(.31,0,-.95*side).normalize(),turn=new T.Quaternion();
-  const poses=[
-    [0,0,1,1],[.12,-8,.96,1],[.24,10,.91,.95],[.34,28,.88,.84],
-    [.44,47,.89,.73],[.55,68,.87,.62],[impactTime,83,.83,.55],
-    [.78,80,.82,.38],[.91,83,.81,.20],[1.05,83,.81,0]
-  ];
-  let previous=-1;
+// Each held drawing is an articulated pose of the original fifteen rigid segments.
+// The first exposures blend from the actual walk, swipe or sweep that took the hit.
+function fallingBoss(root,asset) {
+  const original=root.children[0], rig=asset.scene.clone(true);
+  const paint=original.material.clone();
+  // Reveal the snow behind small, object-space ice chips. Solid fragments keep
+  // their depth, even where a hand crosses the rib cage.
+  paint.transparent=false;paint.depthWrite=true;paint.stencilWrite=false;
+  paint.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 iceLocal;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\niceLocal=position;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 iceLocal;')
+      .replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+        vec3 cell=floor(iceLocal*7.0);
+        vec3 p=fract(cell*vec3(.1031,.11369,.13787));
+        p+=dot(p,p.yzx+19.19);
+        float rank=fract((p.x+p.y)*p.z);
+        if(rank>opacity)discard;`);
+  };
+  rig.traverse(o=>{if(o.isMesh){o.material=paint;o.castShadow=false;}});
+  root.add(rig);
+  const mixer=new T.AnimationMixer(rig);
+  const action=name=>{
+    const a=mixer.clipAction(T.AnimationClip.findByName(asset.animations,name));
+    a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;a.play();a.paused=true;return a;
+  };
+  const {clip,time}=original.geometry.userData.collapseEntry;
+  const entry=action(clip),death=action('Collapse');
+  entry.time=Math.min(time+.00001,entry.getClip().duration);
+  const shoulder=rig.getObjectByName('FarUpperArm'),palm=rig.getObjectByName('NearHand');
+  const pelvis=rig.getObjectByName('Pelvis');
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d'),shade=ctx.createRadialGradient(32,32,0,32,32,32);
+  shade.addColorStop(0,'rgba(33,50,68,1)');shade.addColorStop(.42,'rgba(43,61,78,.67)');shade.addColorStop(1,'rgba(43,61,78,0)');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,64,64);
+  const shadowMap=new T.CanvasTexture(canvas);shadowMap.colorSpace=T.SRGBColorSpace;
+  const shadow=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+  shadow.rotation.x=-Math.PI/2;root.add(shadow);
+  const at=new T.Vector3();
+  const contact=new T.Vector3(),brace=new T.Vector3();
+  const keys=[[0,1],[2,.98],[4,.94],[7,.92],[10,.87],[13,.80],[16,.64],[18,.48],[20,.34],[23,.12],[25,0]];
+  let last=-1;
   return {
+    contact,brace,
     draw(t){
-      let index=poses.length-1;
-      while(index>0 && t<poses[index][0])index--;
-      if(index===previous)return;
-      previous=index;
-      const [,degrees,squash,opacity]=poses[index];
-      root.visible=opacity>0;if(!opacity)return;
-      paint.opacity=opacity;paint.emissive.setHex(0x75ccee);paint.emissiveIntensity=index===0?.48:.045;
-      root.scale.copy(size);root.scale.y*=squash;
-      root.quaternion.copy(start).premultiply(turn.setFromAxisAngle(axis,T.MathUtils.degToRad(degrees)));
-      let floor=Infinity;
-      for(let i=0;i<coords.count;i++){
-        v.fromBufferAttribute(coords,i).applyMatrix4(model.matrix).multiply(root.scale).applyQuaternion(root.quaternion);
-        floor=Math.min(floor,v.y);
-      }
-      root.position.set(origin.x+side*Math.max(0,degrees)/83*1.10,origin.y-floor,origin.z+.17*index/9);
+      const frame=Math.floor(t*24+.00001);
+      let i=keys.length-1;while(i>0 && frame<keys[i][0])i--;
+      if(i===last)return;
+      last=i;
+      const [key,opacity]=keys[i];
+      original.visible=key===0;rig.visible=key>0 && opacity>0;root.visible=opacity>0;
+      const blend=key===0?0:key===2?.42:key===4?.80:1;
+      entry.setEffectiveWeight(1-blend);death.setEffectiveWeight(blend);
+      death.time=Math.min(key/24+.00001,death.getClip().duration);mixer.update(0);
+      paint.opacity=opacity;paint.emissive.setHex(0x69bedf);paint.emissiveIntensity=key<=2?.28:.06;
+      shoulder.getWorldPosition(contact);palm.getWorldPosition(brace);
+      pelvis.getWorldPosition(at).lerp(contact,.36);root.worldToLocal(at);
+      shadow.position.set(at.x,.055,at.z);
+      shadow.scale.set(1.7+1.5*i/10,1.26+.72*i/10,1);
+      shadow.material.opacity=(.23+.33*i/10)*Math.sqrt(opacity);
     },
-    clear(){root.removeFromParent();paint.dispose();}
+    clear(){
+      mixer.stopAllAction();mixer.uncacheRoot(rig);root.removeFromParent();
+      paint.dispose();shadow.material.dispose();shadow.geometry.dispose();shadowMap.dispose();
+    }
   };
 }
 
@@ -186,7 +215,7 @@ export function createVictoryFinale(scene,camera){
     camera.position.x+=.115*shake*Math.cos(bump*88);camera.position.y+=.075*shake*Math.sin(bump*97);
     camera.updateMatrixWorld();
     // Optical reframing keeps the painted scenery registered to the bridge.
-    const push=fall&&!reducedMotion?smooth(unit(t,0,.28))*(1-smooth(unit(t,.90,1.45))):0;
+    const push=fall&&!reducedMotion?smooth(unit(t,0,.28))*(1-smooth(unit(t,impactTime+.12,1.55))):0;
     camera.zoom=1+.43*push;camera.updateProjectionMatrix();
     if(push){
       focus.copy(origin);focus.y+=1.5;focus.project(camera);
@@ -204,28 +233,35 @@ export function createVictoryFinale(scene,camera){
     chips.begin();shards.begin();
 
     // Dark ice jumps from the shoulders, then white blocks fan out low on impact.
-    if(fall && t<1.48){
+    if(fall && t<impactTime+.72){
       for(let i=0;i<86;i++){
         const land=i>=31,start=(land?impactTime:0)+seed(i+32)*.075;
         const u=(phase-start)/(land?.66:.64);if(u<0||u>=1)continue;
         const angle=seed(i+8)*tau,r=(land?.45:.7)+u*(land?3.4:1.8)*(1+seed(i+80));
         const y=land?.13+Math.sin(Math.PI*u)*(.25+seed(i)*.70):1.2+seed(i+4)*1.2+1.65*u-3*u*u;
         const s=(land?.095:.13)*(1+seed(i+2))*(1-u*.8);
-        (land?chips:shards).add(origin.x+(land?(origin.x>=0?-1:1)*1.1:0)+Math.cos(angle)*r,Math.max(.13,y),origin.z+Math.sin(angle)*r*.64,s*.94,s*(land?.64:1.57),s,u*4+i,land?(i%3?white:blue):(i%2?0x59adcf:0xb4e6f5));
+        (land?chips:shards).add((land?fall.contact.x:origin.x)+Math.cos(angle)*r,Math.max(.13,y),(land?fall.contact.z:origin.z)+Math.sin(angle)*r*.64,s*.94,s*(land?.64:1.57),s,u*4+i,land?(i%3?white:blue):(i%2?0x59adcf:0xb4e6f5));
       }
     }
-    if(fall && t>=impactTime && t<1.23){
-      const u=unit(t,impactTime,1.23);
+    if(fall && t>=impactTime && t<impactTime+.53){
+      const u=unit(t,impactTime,impactTime+.53);
       for(let i=0;i<49;i++){
         const angle=tau*i/49,r=(.55+u*(2.2+seed(i)*1.55));
         const s=(.10+.14*seed(i+5))*(1-u);
-        const x=origin.x+(origin.x>=0?-1:1)*1.1+Math.cos(angle)*r;
-        chips.add(x,.08+Math.sin(u*Math.PI)*.30,origin.z+Math.sin(angle)*r*.65,s*1.6,s*.62,s,angle,i%4===0?blue:white);
+        const x=fall.contact.x+Math.cos(angle)*r;
+        chips.add(x,.08+Math.sin(u*Math.PI)*.30,fall.contact.z+Math.sin(angle)*r*.65,s*1.6,s*.62,s,angle,i%4===0?blue:white);
       }
     }
-    if(t>.80 && t<2.55){
+    if(fall && t>=13/24 && t<19/24){
+      const u=unit(t,13/24,19/24);
+      for(let i=0;i<13;i++){
+        const angle=tau*i/13,r=.17+u*(.45+seed(i)*.46),s=.10*(1-u);
+        chips.add(fall.brace.x+Math.cos(angle)*r,.12+.21*Math.sin(Math.PI*u),fall.brace.z+Math.sin(angle)*r,s,s*.63,s,angle,white);
+      }
+    }
+    if(t>1.05 && t<2.75){
       for(const side of [-1,1])for(let i=0;i<100;i++){
-        const u=(phase-.82-(side>0?.10:0))/.96-i/160;
+        const u=(phase-1.07-(side>0?.10:0))/.96-i/160;
         if(u<0||u>1)continue;
         const x=u<.26?mix(crew.x,side*6.65,smooth(u/.26)):side*6.65;
         const z=mix(crew.z,-24,u*u);
@@ -279,9 +315,9 @@ export function createVictoryFinale(scene,camera){
   }
   return {
     reset,
-    begin(boss,position,track){
+    begin(boss,position,track,asset){
       reset();root.visible=true;crew.copy(position);audio=track;
-      if(boss){origin.copy(boss.position);fall=fallingBoss(boss);}
+      if(boss){origin.copy(boss.position);fall=fallingBoss(boss,asset);}
       draw(0);
     },
     update(dt,onImpact){

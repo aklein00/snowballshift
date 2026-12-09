@@ -904,7 +904,7 @@ function finish(win,defeatedBoss){
       for(const item of items)item.o.visible=false;
     while(parcels.length)removeParcel(parcels.length-1);
     for(const elf of team.children){elf.morphTargetInfluences.fill(0);elf.rotation.x=elf.rotation.z=0;}
-    victory.begin(defeatedBoss,team.position,track);
+    victory.begin(defeatedBoss,team.position,track,portals.bossCollapse);
   }else revealResult();
   hud();
 }
