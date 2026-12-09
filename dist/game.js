@@ -202,16 +202,16 @@ const parcels = [];
 const markerGeometry = new T.RingGeometry(.88, 1.05, 32);
 const markerMaterial = new T.MeshBasicMaterial({color:0xff572e,side:T.DoubleSide});
 const types = {
-  imp:     {stride:3.1,name:'Snow imp', hp:1, size:.72, breach:5},
-  shield:  {stride:3.5,name:'Ice Shield Brute', hp:8, size:1.7, breach:5},
-  captain: {melee:true,stride:2.55,name:'Rime Captain', volleyArmor:true, hp:136, size:2.25, breach:18},
-  lobber:  {name:'Parcel Lobber', hp:22, size:2.2, breach:10},
-  pincer:  {stride:3.0,name:'Frost Pincer', volleyArmor:true, hp:16, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', flying:true, volleyArmor:true, hp:9, size:1, breach:3},
-  ace:     {name:'Bellwing Ace', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
-  courier: {name:'Twin-Tail Courier', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
-  decoy:   {name:'Courier decoy', flying:true, hp:1, size:.65, breach:0},
-  boss:    {melee:true,stride:3.5,name:'Snowboss', hp:450, size:2.3, breach:45}
+  imp:     {stride:3.1,name:'Snow imp', defeatCue:'imp-down', hp:1, size:.72, breach:5},
+  shield:  {stride:3.5,name:'Ice Shield Brute', defeatCue:'brute-down', hp:8, size:1.7, breach:5},
+  captain: {melee:true,stride:2.55,name:'Rime Captain', defeatCue:'captain-down', volleyArmor:true, hp:136, size:2.25, breach:18},
+  lobber:  {name:'Parcel Lobber', defeatCue:'lobber-down', hp:22, size:2.2, breach:10},
+  pincer:  {stride:3.0,name:'Frost Pincer', defeatCue:'pincer-down', volleyArmor:true, hp:16, size:1.3, breach:5},
+  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:9, size:1, breach:3},
+  ace:     {name:'Bellwing Ace', defeatCue:'ace-down', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
+  courier: {name:'Twin-Tail Courier', defeatCue:'courier-down', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
+  decoy:   {name:'Courier decoy', defeatCue:'decoy-down', flying:true, hp:1, size:.65, breach:0},
+  boss:    {melee:true,stride:3.5,name:'Snowboss', defeatCue:'boss-down', hp:450, size:2.3, breach:45}
 };
 function syncCrowd() {
   for (const batch of crowd.values()) batch.count=0;
@@ -954,7 +954,8 @@ function popEnemy(i) {
   const finalBoss = e.kind === 'boss';
   burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
   if (finalBoss) {bossDead=true;fissure.mesh.visible=false;}
-  if (e.kind === 'captain') {cue('captain-down');portals.santa.react('good');}
+  cue(types[e.kind].defeatCue);
+  if (e.kind === 'captain') portals.santa.react('good');
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   scene.remove(e.o); enemies.splice(i,1);
   if (e.kind==='decoy') return;
@@ -1245,7 +1246,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   if (e.diveTarget && e.o.position.z>=e.diveTarget.z) {
     const {x,z}=e.diveTarget;
     hitCrew(e.diveTarget,1.05,1.05,'Ace crash',true);
-    burst(x,z,0xf9a142,14);glowPuff(x,.65,z,3.1,.24);cue('payload-thump');
+    burst(x,z,0xf9a142,14);glowPuff(x,.65,z,3.1,.24);cue(types[e.kind].defeatCue);
     report.event(elapsed,'Bellwing Ace crashed');
     e.bar.remove();scene.remove(e.o);enemies.splice(i,1);
     if (!count) {hud();finish(false);return;}
