@@ -2,9 +2,9 @@ const score = 'snowbound-warcarol';
 const cueVolume = {
   'banner-frost': .43, 'ribbon-flutter': .20, 'parcel-launch': .32, 'bomb-release': .22,
   'payload-thump': .26, 'ace-shot': .17, shot: .25, impact: .16, 'impact-alt': .16, recruit: .43,
-  'shield-break': .33, bell: .43, 'workshop-breach': .39,
+  'shield-break': .33, 'burst-bell': .46, 'boulder-bell': .40, 'overdrive-bell': .38, 'workshop-breach': .39,
   'elf-loss-1': .38, 'elf-loss-3': .38, 'elf-loss-4': .38,
-  breach: .28, unlock: .37, victory: .48, loss: .42,
+  breach: .28, 'upgrade-chime': .38, 'banner-thaw': .22, 'captain-down': .33, loss: .42,
   'ui-confirm': .23, 'ui-select': .17, 'ui-soft': .15, 'ui-open': .17,
 };
 const minInterval = {
@@ -17,7 +17,6 @@ let shotVoice = 0;
 let alternateImpact = false;
 const assets = new Map();
 export let soundOn = true;
-let running = false;
 function clip(name, voice = 0) {
   const key = voice ? name + voice : name;
   if (!assets.has(key)) {
@@ -27,29 +26,124 @@ function clip(name, voice = 0) {
   }
   return assets.get(key);
 }
-function syncMusic() {
-  if (!assets.has(score) && !(soundOn && running)) return;
-  const music=clip(score);
-  music.loop=true;
-  music.volume=.32;
-  if (soundOn && running) music.play().catch(()=>{});
-  else music.pause();
+const menuScore = 'menu-distant';
+let music = menuScore;
+let resultSound = null;
+let soundButton;
+let blocked = false;
+let openingPlayed = false;
+let openingPending = false;
+
+function updateButton() {
+  if (!soundButton) return;
+  soundButton.textContent = blocked && soundOn ? '♪ PLAY' : soundOn ? '♪ ON' : '♪ OFF';
+  soundButton.setAttribute('aria-label', soundOn && !blocked ? 'Disable sound' : 'Enable sound');
 }
+
+function syncMusic() {
+  for (const name of [score, menuScore]) {
+    if (name !== music || !soundOn || document.hidden) {
+      assets.get(name)?.pause();
+      continue;
+    }
+    const track = clip(name);
+    if (!track.paused) continue;
+    track.loop = true;
+    track.volume = name === menuScore ? .19 : .32;
+    track.play().then(() => {
+      if (music === name && soundOn) { blocked = false; updateButton(); }
+    }).catch(error => {
+      if (error.name === 'NotAllowedError' && music === name && soundOn) {
+        blocked = true;
+        updateButton();
+      }
+    });
+  }
+}
+
+function welcome() {
+  if (openingPlayed || openingPending || !soundOn || document.hidden) return;
+  const bell = clip('opening-handbell');
+  bell.volume = .32;
+  openingPending = true;
+  bell.play().then(() => {
+    openingPlayed = true;
+    try { sessionStorage.setItem('snowy-welcomed', '1'); } catch {}
+  }).catch(() => {}).finally(() => { openingPending = false; });
+}
+
+export function openMenuAudio(button) {
+  soundButton = button;
+  try {
+    soundOn = sessionStorage.getItem('snowy-sound') !== 'off';
+    openingPlayed = sessionStorage.getItem('snowy-welcomed') === '1';
+  } catch {}
+  updateButton();
+  const activate = () => { welcome(); syncMusic(); };
+  button.onclick = () => {
+    const enable = blocked || !soundOn;
+    soundEnabled(enable);
+    if (enable) { welcome(); cue('ui-select'); }
+  };
+  const gesture = event => {
+    if (event.target === button || event.target?.closest?.('a[href]:not([href^="#"])')) return;
+    if (blocked || !openingPlayed) activate();
+  };
+  window.addEventListener('click', gesture);
+  window.addEventListener('keydown', gesture);
+  function suspend() {
+    for (const audio of assets.values()) audio.pause();
+    if (resultSound) { resultSound = null; music = menuScore; }
+  }
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pageshow', activate);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) suspend(); else activate();
+  });
+  activate();
+}
+
 export function soundEnabled(value) {
-  soundOn=value;
+  soundOn = value;
+  blocked = false;
+  try { sessionStorage.setItem('snowy-sound', value ? 'on' : 'off'); } catch {}
   if (!soundOn) {
     for (const audio of assets.values()) audio.pause();
+    if (resultSound) { resultSound = null; music = menuScore; }
   }
+  updateButton();
   syncMusic();
 }
+
 export function playing(value, restart = false) {
+  resultSound?.pause();
+  resultSound = null;
   if (restart) {
-    const music = assets.get(score);
-    if (music) music.currentTime = 0;
+    const track = assets.get(score);
+    if (track) track.currentTime = 0;
     lastPlayed.clear();
   }
-  running=value;
+  music = value ? score : menuScore;
   syncMusic();
+}
+
+export function finishAudio(win) {
+  music = null;
+  syncMusic();
+  if (!soundOn || document.hidden) { music = menuScore; return; }
+  const sting = clip(win ? 'holiday-spark' : 'loss');
+  resultSound = sting;
+  const returnToMenu = () => {
+    if (resultSound !== sting) return;
+    resultSound = null;
+    music = menuScore;
+    syncMusic();
+  };
+  sting.onended = returnToMenu;
+  sting.onerror = returnToMenu;
+  sting.currentTime = 0;
+  sting.volume = win ? .46 : cueVolume.loss;
+  sting.play().catch(returnToMenu);
 }
 export function cue(name) {
   if (!soundOn) return;

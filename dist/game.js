@@ -1,10 +1,11 @@
 import * as T from './vendor/three.module.js';
-import {cue,fireWeapon,playing,soundEnabled,soundOn} from './audio.js';
+import {cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 import { shuffleFeet } from './crew-shuffle.js';
 import { enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
 const $=id=>document.getElementById(id),stage=$('stage');
+openMenuAudio($('sound'));
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(39,1,.1,420);
@@ -665,11 +666,12 @@ function setGateIce(g, frozen) {
   g.ice.visible = frozen;
   g.sign.material.color.setHex(frozen ? 0x94cafa : 0xffffff);
 }
+const pickupSounds = {boulder:'boulder-bell', overdrive:'overdrive-bell', bell:'burst-bell'};
 function collectDrop(kind) {
   const {x,z} = team.position;
   report.event(elapsed,dropNames[kind]);
   if (kind === 'freeze') {freezeGates(); cue('banner-frost'); return;}
-  cue(kind === 'bell' ? 'bell' : 'unlock');
+  cue(pickupSounds[kind]);
   if (kind === 'overdrive') {rapidUntil = elapsed + 4; return;}
   if (kind === 'boulder') {
     const o = mesh(rockShape,0x797487,x,.95,z-1,1.12);
@@ -788,19 +790,14 @@ function gate(x,z,type) {
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
-function finish(win){state='ended';protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';playing(false);cue(win?'victory':'loss')}
+function finish(win){state='ended';protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';finishAudio(win)}
 function start(){measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,aceRounds,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
 function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
-$('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};$('sound').onclick=()=>{
-  soundEnabled(!soundOn);
-  $('sound').textContent=soundOn?'♪ ON':'♪ OFF';
-  $('sound').setAttribute('aria-label',soundOn?'Disable sound':'Enable sound');
-  if(soundOn) cue('ui-select');
-};
+$('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};
 window.addEventListener('keydown',e=>{if($('doc').open)return;if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key.toLowerCase()==='p'||e.key===' ')pause();});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')pause()});
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();let dragging=false;function move(e){const r=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);if(ray.ray.intersectPlane(plane,hit))xTarget=T.MathUtils.clamp(hit.x,-5.5,5.5)}$('game').addEventListener('pointerdown',e=>{dragging=true;$('game').setPointerCapture(e.pointerId);move(e)});$('game').addEventListener('pointermove',e=>{if(dragging)move(e)});$('game').addEventListener('pointerup',()=>dragging=false);$('game').addEventListener('pointercancel',()=>dragging=false);
 // Keep collisions and motion per object, but submit identical boxes together.
@@ -862,6 +859,7 @@ function popEnemy(i) {
   const finalBoss = e.kind === 'boss';
   burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
   if (finalBoss) bossDead=true;
+  if (e.kind === 'captain') cue('captain-down');
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   scene.remove(e.o); enemies.splice(i,1);
   if (e.kind==='decoy') return;
@@ -912,7 +910,7 @@ function hitCrate(crate) {
   const reward = upgrades <= 2 ? 'Faster shots' : upgrades === 3 ? 'Splash rounds' : 'Wider splash';
   report.event(elapsed, 'upgrade '+upgrades+' ('+reward+')');
   toast(reward);
-  cue('unlock');
+  cue('upgrade-chime');
   clearGate(gates.indexOf(crate));
 }
 function advanceBullet(bullet, dt) {
@@ -1064,6 +1062,7 @@ if (!bossSpawned && elapsed >= SHIFT_SECONDS-20) {
 if (frozenUntil && elapsed >= frozenUntil) {
   frozenUntil=0;
   for (const g of gates) if (g.type==='crew') setGateIce(g,false);
+  cue('banner-thaw');
   report.event(elapsed,'Recruit banners thawed');
 }
 updateDrops(dt);
