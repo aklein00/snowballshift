@@ -469,6 +469,9 @@ export function check(assert, voices) {
   movePatrol(ace,3);assert.ok(ace.o.position.x< -3.8);
   elapsed=54;fieldPatrol();
   const courier=enemies.find(e=>e.kind==='courier');
+  while(count<20) recruit();
+  courier.o.position.z=-22;movePatrol(courier,.01);
+  assert.equal(courier.decoys,0);
   courier.o.position.z=-12;movePatrol(courier,2.5);
   assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[6].geometry);
   courier.o.position.z=-4;movePatrol(courier,2.2);
@@ -486,6 +489,23 @@ export function check(assert, voices) {
   assert.equal(parcels.filter(p=>p.hazard==='Decoy bomb').length,1);
   decoys[1].age=3.5;step();assert.ok(!enemies.includes(decoys[1]));
   start();assert.equal(nextPatrol,0);
+
+  // Only the late Courier's first release moves up, and the live crew size counts.
+  for (const crewSize of [19,20]) {
+    start();elapsed=90;nextPatrol=7;
+    while(count<crewSize) recruit();
+    fieldPatrol();
+    const late=enemies.find(e=>e.kind==='courier');
+    late.o.position.z=-22.1;movePatrol(late,.01);
+    assert.equal(late.decoys,0);
+    late.o.position.z=-22;movePatrol(late,.01);
+    assert.equal(late.decoys,crewSize===20 ? 1 : 0);
+    late.o.position.z=-12;movePatrol(late,.01);
+    assert.equal(late.decoys,1);
+    late.o.position.z=-4;movePatrol(late,.01);movePatrol(late,.01);
+    assert.equal(late.decoys,2);
+    assert.equal(report.events.some(s=>s.includes('first decoy early')),crewSize===20);
+  }
 
   // A tracer is consumed by its first contact. Damage belongs to that elf.
   start();recruit();

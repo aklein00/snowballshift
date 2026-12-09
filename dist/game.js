@@ -393,11 +393,14 @@ function movePatrol(e, dt) {
     pos.x=e.side*Math.min(4,-4+e.age*1.2);
     pos.y=2.1;
     e.steering.y=e.side*.23;
-    if (e.decoys<2 && pos.z>=-12+e.decoys*8) {
+    const earlyDecoy=e.enteredAt>=90 && count>=20 && e.decoys===0;
+    const releaseZ=earlyDecoy ? -22 : -12+e.decoys*8;
+    if (e.decoys<2 && pos.z>=releaseZ) {
       const d=enemy(pos.x,pos.z-.7,'decoy');
       Object.assign(d,{age:0,entryX:pos.x,side:e.decoys ? -1 : 1});
       d.o.scale.setScalar(.57);
       d.o.position.y=1.75;
+      if (earlyDecoy && pos.z< -12) report.event(elapsed,'Courier launched its first decoy early');
       e.decoys++;
       e.releasedAt=elapsed;
     }
