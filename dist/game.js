@@ -2,8 +2,9 @@ import * as T from './vendor/three.module.js';
 import {cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
+import { crackedShieldPaint, iceFissure } from './ice-effects.js';
 import { shuffleFeet } from './crew-shuffle.js';
-import { enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
+import { bossSweepTiming, enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
 const $=id=>document.getElementById(id),stage=$('stage');
 openMenuAudio($('sound'));
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
@@ -210,7 +211,7 @@ const types = {
   ace:     {name:'Bellwing Ace', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
   courier: {name:'Twin-Tail Courier', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', flying:true, hp:1, size:.65, breach:0},
-  boss:    {melee:true,stride:3.5,name:'Snowboss', hp:250, size:2.3, breach:45}
+  boss:    {melee:true,stride:3.5,name:'Snowboss', hp:450, size:2.3, breach:45}
 };
 function syncCrowd() {
   for (const batch of crowd.values()) batch.count=0;
@@ -231,6 +232,9 @@ function syncCrowd() {
 // those pixels clear, including where a portal frame crosses the silhouette.
 const enemyPaint=actor('imp').material.clone();
 Object.assign(enemyPaint,{stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp});
+const shieldPaint=[enemyPaint,crackedShieldPaint(enemyPaint,1),crackedShieldPaint(enemyPaint,2)];
+const fissure=iceFissure();
+scene.add(fissure.mesh);
 const decoyPaint=enemyPaint.clone();
 decoyPaint.color.setHex(0x82bbce);
 decoyPaint.emissive.setHex(0x326981);
@@ -274,7 +278,7 @@ function enemy(x,z,kind='imp') {
   if (type.melee) {e.stroke=meleeStroke(kind);e.nextSwingAt=0;}
   if (kind !== 'imp') {
     if (type.flying) e.steering=new T.Euler();
-    if (kind==='shield') e.shieldHits=0;
+    if (kind==='shield') {e.shieldHits=0;e.shieldVolleys=new WeakSet();}
     if (type.volleyArmor) e.hitVolleys=new WeakSet();
     const model=enemyModel(kind);
     if (!model.geometry.boundingBox) model.geometry.computeBoundingBox();
@@ -315,7 +319,46 @@ function turnTo(o,angle,dt) {
   o.rotation.y+=T.MathUtils.clamp(delta,-3.6*dt,3.6*dt);
   return Math.abs(delta)<=3.6*dt+.005;
 }
+function beginBossSweep(e) {
+  const pos=e.o.position;
+  const side=pos.x+e.stroke.x<0 ? -1 : 1;
+  const lane=side*3.9;
+  e.swept=true;
+  e.swing=null;
+  e.planted=false;
+  const yaw=side>0 ? .8 : 0;
+  const handX=Math.cos(yaw)*e.stroke.x+Math.sin(yaw)*e.stroke.z;
+  const handZ=Math.cos(yaw)*e.stroke.z-Math.sin(yaw)*e.stroke.x;
+  e.sweep={side,lane,yaw,bodyX:lane-handX,handZ,startedAt:elapsed,impactAt:null,hit:false};
+  report.event(elapsed,'Snowboss winds up its ice sweep');
+}
+function moveBossSweep(e,dt) {
+  const sweep=e.sweep,pos=e.o.position;
+  const {windupScale,warning,travel,recovery}=bossSweepTiming;
+  if (sweep.impactAt===null) {
+    const dx=sweep.bodyX-pos.x;
+    pos.x+=T.MathUtils.clamp(dx,-4.5*dt,4.5*dt);
+    const facing=turnTo(e.o,sweep.yaw,dt);
+    if (!facing || Math.abs(sweep.bodyX-pos.x)>.01 || elapsed-sweep.startedAt<e.stroke.impact*windupScale) return;
+    sweep.impactAt=elapsed;
+    cue('payload-thump');
+  }
+  const sinceImpact=elapsed-sweep.impactAt;
+  const t=T.MathUtils.clamp((sinceImpact-warning)/travel,0,1);
+  const edgeX=T.MathUtils.lerp(sweep.lane,-sweep.side*1.4,t);
+  if (sinceImpact<=warning+travel) {
+    fissure.draw(sweep.lane,pos.z+sweep.handZ,edgeX,Math.min(1,sinceImpact/.4),t>0);
+    if (t>0 && !sweep.hit && hitCrew({x:edgeX,z:team.position.z+1.4},.46,2,'Snowboss ice sweep',false,1)) {
+      sweep.hit=true;
+      protectedUntil=elapsed+CONTACT_GRACE;
+    }
+    return;
+  }
+  fissure.mesh.visible=false;
+  if (sinceImpact>warning+travel+recovery) {e.sweep=null;e.nextSwingAt=elapsed+.22;}
+}
 function moveMelee(e,dt) {
+  if (e.sweep) {moveBossSweep(e,dt);return;}
   const pos=e.o.position, radius=e.kind==='boss' ? .64 : .56;
   const swing=e.swing;
   if (swing) {
@@ -504,9 +547,22 @@ function moveAce(e,dt) {
     e.steering.set(.4,Math.atan2(e.diveTarget.x-e.diveStart.x,e.diveTarget.z-e.diveStart.z),0);
     return;
   }
-  pos.x=e.side*3.9*Math.sin(1.05*e.age);
+  const usualX=e.side*3.9*Math.sin(1.05*e.age);
+  const previousX=pos.x;
+  if (e.crossing) {
+    const pass=e.crossing;
+    if (pass.started===null && (count<15 || !enemies.includes(pass.lobber))) e.crossing=null;
+    if (e.crossing && pass.started!==null) {
+      const t=Math.min(1,(elapsed-pass.started)/1.25);
+      pos.x=T.MathUtils.lerp(pass.startX,pass.endX,t);
+      if (t>=1) e.crossing=null;
+    }
+  }
+  if (!e.crossing) pos.x=e.crossEntry ? T.MathUtils.damp(pos.x,usualX,4,dt) : usualX;
   pos.y=2.25+.18*Math.cos(2.1*flightPoseTime(e));
-  e.steering.z=-e.side*.48*Math.cos(1.05*e.age);
+  e.steering.z=e.crossEntry ? T.MathUtils.clamp((previousX-pos.x)/Math.max(dt,.001)*.10,-.48,.48)
+    : -e.side*.48*Math.cos(1.05*e.age);
+  if (e.crossing && e.crossing.started===null) return;
   e.gunTimer-=dt;
   if (e.gunTimer>0) return;
   if (!e.burstLeft) {e.burstLeft=5;e.aim=aimAtCrew();}
@@ -554,6 +610,24 @@ function launchParcel(vehicle) {
   vehicle.releasedAt=elapsed;
   const aim = team.children[Math.floor(team.children.length / 2)].position;
   const target = new T.Vector3(team.position.x + aim.x, .2, team.position.z + aim.z);
+  const ace=vehicle.crossAce;
+  if (ace) {
+    vehicle.crossAce=null;
+    if (count>=15 && enemies.includes(ace) && ace.crossing) {
+      const pass=ace.crossing;
+      pass.started=elapsed;
+      pass.startX=ace.o.position.x;
+      pass.endX=pass.startX*.25;
+      // The parcel marks the formation. The tracers cut off a neighboring
+      // route, leaving the other side open even when the crew hugs a rail.
+      const towardRail=Math.sign(pass.startX);
+      ace.aim=target.clone();
+      ace.aim.x=T.MathUtils.clamp(target.x+towardRail*1.25,-6.8,6.8);
+      ace.aim.y=1;
+      ace.burstLeft=5;ace.gunTimer=0;
+      report.event(elapsed,'Lobber marks the crew as the Ace strafes');
+    }
+  }
   const origin=vehicle.o.localToWorld(new T.Vector3(.18,2.04,-.55));
   const parcel=mesh(box,0xf78335,origin.x,origin.y,origin.z,.57);
   mesh(box,0xffdfa2,0,0,0,.25,1.03,1.03,parcel);
@@ -797,8 +871,8 @@ function gate(x,z,type) {
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
-function finish(win){state='ended';portals.santa.react(win?'win':'lose');protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';$('overlay').querySelector('small').textContent='Press Enter to play again';$('start').focus({preventScroll:true});finishAudio(win)}
-function start(){portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
+function finish(win){fissure.mesh.visible=false;state='ended';portals.santa.react(win?'win':'lose');protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';$('overlay').querySelector('small').textContent='Press Enter to play again';$('start').focus({preventScroll:true});finishAudio(win)}
+function start(){fissure.mesh.visible=false;portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
@@ -879,7 +953,7 @@ function popEnemy(i) {
   e.bar?.remove();
   const finalBoss = e.kind === 'boss';
   burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
-  if (finalBoss) bossDead=true;
+  if (finalBoss) {bossDead=true;fissure.mesh.visible=false;}
   if (e.kind === 'captain') {cue('captain-down');portals.santa.react('good');}
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   scene.remove(e.o); enemies.splice(i,1);
@@ -894,10 +968,14 @@ function damageMonster(index, damage=1, volley) {
     else monster.hitVolleys.add(volley);
   }
   if (monster.kind==='shield' && monster.shieldHits<3) {
-    // Each contact consumes one shield hit, including splash and power-ups.
-    // The armored body retains the rest of its normal eight-hit health pool.
+    if (volley) {
+      if (monster.shieldVolleys.has(volley)) return;
+      monster.shieldVolleys.add(volley);
+    }
     damage=1;
-    if (++monster.shieldHits===3) {
+    monster.shieldHits++;
+    monster.o.children[0].material=shieldPaint[monster.shieldHits] || enemyPaint;
+    if (monster.shieldHits===3) {
       monster.brokenAt=elapsed;
       monster.o.children[0].geometry=enemyPose(monster,elapsed);
       cue('shield-break');
@@ -906,6 +984,7 @@ function damageMonster(index, damage=1, volley) {
   monster.hp -= damage;
   if (monster.fill) monster.fill.style.transform='scaleX('+Math.max(0,monster.hp/types[monster.kind].hp)+')';
   if (monster.hp <= 0) popEnemy(index);
+  else if (monster.kind==='boss' && !monster.swept && monster.hp<=types.boss.hp/2) beginBossSweep(monster);
 }
 function hitMonster(index, radius, volley) {
   const target = enemies[index];
@@ -1074,7 +1153,17 @@ if (!captainSpawned && elapsed >= 22) {
 }
 fieldPatrol();
 if (elapsed >= nextLobber && elapsed < SHIFT_SECONDS-12) {
-  enemy(nextLobber % 32 === 0 ? -3.6 : 3.6,-19,'lobber');
+  const lobber=enemy(nextLobber % 32 === 0 ? -3.6 : 3.6,-19,'lobber');
+  if (nextLobber===80 && count>=15) {
+    const ace=enemies.find(e=>e.kind==='ace' && e.enteredAt===elapsed);
+    if (ace) {
+      ace.crossEntry=true;
+      ace.o.position.x=team.position.x<0 ? -4.6 : 4.6;
+      ace.crossing={lobber,started:null};
+      lobber.crossAce=ace;
+      lobber.cooldown=poseSequence('lobber').poses[3].end;
+    }
+  }
   report.event(elapsed,'Parcel Lobber enters'); nextLobber += 16;
 }
 if (!bossSpawned && elapsed >= SHIFT_SECONDS-20) {
@@ -1125,6 +1214,11 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   if (e.kind==='shield' && e.shieldHits===3 && elapsed-e.brokenAt<poseSequence('shieldless').duration) speed=0;
   if (e.kind === 'lobber') {
     speed = 2;
+    if (e.crossAce && (count<15 || !enemies.includes(e.crossAce))) {
+      e.crossAce.crossing=null;
+      e.crossAce=null;
+      e.cooldown=1.5-(elapsed-dt-e.enteredAt);
+    }
     e.cooldown -= dt;
     if (e.cooldown <= 0) {launchParcel(e); e.cooldown = 3.8;}
   }

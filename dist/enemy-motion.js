@@ -51,11 +51,20 @@ export function meleeStroke(kind, alternate=false) {
     z:kind==='boss' ? 1.12 : 2.04};
 }
 
+export const bossSweepTiming={windupScale:.68,warning:.7,travel:1.1,recovery:.32};
+
 // Keep attack contacts on the simulation clock. Only freely cycling motion
 // takes the spawn offset, so an individual never releases a payload early.
 export function enemyPose(e, elapsed) {
   const age = elapsed-e.enteredAt;
   const clock = age*e.poseRate+e.poseOffset;
+  if (e.sweep) {
+    // Hold the impact silhouette while the fissure travels across the deck.
+    const {windupScale,warning,travel}=bossSweepTiming;
+    const time=e.sweep.impactAt===null ? Math.min((elapsed-e.sweep.startedAt)/windupScale,e.stroke.impact-.001)
+      : e.stroke.impact+Math.max(0,elapsed-e.sweep.impactAt-warning-travel);
+    return heldPose('boss',time,false);
+  }
   if (e.swing) return heldPose(e.kind,e.swing.stroke.start+elapsed-e.swing.started,false);
   if (e.planted) return heldPose(e.kind,0,false);
   if (e.kind==='shield' && e.shieldHits===3) {
