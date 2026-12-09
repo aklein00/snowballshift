@@ -5,7 +5,7 @@ globalThis.document={addEventListener(){},getElementById(id){if(!nodes.has(id))n
 const voices=[];
 globalThis.Audio=class {
   constructor(url){this.url=url;this.paused=true;voices.push(this)}
-  play(){this.paused=false;return Promise.resolve()}
+  play(){this.plays=(this.plays??0)+1;this.paused=false;return Promise.resolve()}
   pause(){this.paused=true}
 };
 import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
@@ -91,6 +91,19 @@ export function check(assert, voices) {
   assert.equal(music.paused,false);
   pause(); assert.equal(music.paused,true);
   pause(); assert.equal(music.paused,false);
+  for (const [kind,type] of Object.entries(types)) {
+    const unit=enemy(0,-12,kind), index=enemies.indexOf(unit);
+    if (kind==='shield') {
+      for (let i=0;i<3;i++) damageMonster(index);
+      assert.ok(voice('shield-break'));
+    }
+    if (unit.hp>1) damageMonster(index);
+    assert.equal(voice(type.defeatCue),undefined,kind+' played its defeat sound early');
+    damageMonster(index,unit.hp);
+    assert.equal(voice(type.defeatCue).plays,1,kind);
+  }
+  for (let i=0;i<5;i++) damageMonster(enemies.findIndex(e=>e.kind==='imp'));
+  assert.equal(voice('imp-down').plays,1);
   for (const [kind,name] of Object.entries(pickupSounds)) {
     collectDrop(kind); assert.equal(voice(name).paused,false);
   }
