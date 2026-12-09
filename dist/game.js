@@ -385,6 +385,7 @@ function movePatrol(e, dt) {
     // All members take the same sideways step, then hold their rank.
     pos.x=e.entryX+1.25*T.MathUtils.clamp(2*Math.sin(1.8*e.age),-1,1);
   } else if (e.kind==='moth') {
+    if (e.age >= 1 && e.age - dt < 1) cue('ribbon-flutter');
     moveMoth(e,dt);
   } else if (e.kind==='ace') {
     moveAce(e,dt);
@@ -446,6 +447,7 @@ function moveMoth(e,dt) {
         if (Math.abs(threat.x+1.45*side)>5.2) side*=-1;
         e.dodgeX=threat.x+1.45*side;
         e.evadeAfter=e.age+.85;
+        cue('ribbon-flutter');
       }
     }
     const target=e.age<e.evadeAfter ? e.dodgeX : diagonal;
@@ -546,6 +548,7 @@ function launchParcel(vehicle) {
   const parcel=mesh(box,0xf78335,origin.x,origin.y,origin.z,.57);
   mesh(box,0xffdfa2,0,0,0,.25,1.03,1.03,parcel);
   trackPayload(parcel,origin,target,'Parcel blast',1.8,.81,5);
+  cue('parcel-launch');
   report.lobs++;
 }
 function trackPayload(o,origin,target,hazard,duration,radius,arc) {
@@ -564,6 +567,7 @@ function dropFlybyBomb(e) {
   const bomb=mesh(sphere,0x4c5860,origin.x,origin.y,origin.z,width,small ? .31 : .48,width);
   mesh(box,0xe4ab53,0,.8,0,.6,.3,1.65,bomb);
   trackPayload(bomb,origin,target,small?'Decoy bomb':'Courier bomb',small ? 1.05 : 1.25,small ? .43 : .85,.35);
+  cue('bomb-release');
 }
 function removeParcel(index) {
   const p = parcels[index];
@@ -664,7 +668,7 @@ function setGateIce(g, frozen) {
 function collectDrop(kind) {
   const {x,z} = team.position;
   report.event(elapsed,dropNames[kind]);
-  if (kind === 'freeze') {freezeGates(); cue('breach'); return;}
+  if (kind === 'freeze') {freezeGates(); cue('banner-frost'); return;}
   cue(kind === 'bell' ? 'bell' : 'unlock');
   if (kind === 'overdrive') {rapidUntil = elapsed + 4; return;}
   if (kind === 'boulder') {
