@@ -58,6 +58,7 @@ const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(), santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
+s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
 s+=`
 export function check(assert, voices) {
   const santa=scene.getObjectByName('Santa on the watchtower balcony');
@@ -95,7 +96,14 @@ export function check(assert, voices) {
     collectDrop(kind); assert.equal(voice(name).paused,false);
   }
   collectDrop('freeze'); assert.equal(voice('banner-frost').paused,false);
-  finish(true); assert.equal(voice('holiday-spark').paused,false); assert.equal(music.paused,true);
+  finish(true);
+  const song=voice('holiday-spark'), hub=scene.getObjectByName('Brass center front');
+  assert.equal(song.currentTime,bellLeadIn);
+  song.readyState=4;song.currentTime=bellLeadIn+2.96;
+  advanceVictory(.01);assert.equal(hub.visible,false);
+  song.currentTime=bellLeadIn+3.00;advanceVictory(.01);assert.equal(hub.visible,true);
+  song.readyState=0;
+  assert.equal(voice('holiday-spark').paused,false); assert.equal(music.paused,true);
   assert.ok(voices.filter(v=>v.loop).every(v=>v.paused));
   start(); finish(true); start(); assert.equal(voice('holiday-spark').paused,true);
   finish(false); assert.equal(voice('loss').paused,false); start(); assert.equal(voice('loss').paused,true);
@@ -359,6 +367,21 @@ export function check(assert, voices) {
   assert.ok(fissure.mesh.visible);
   damageMonster(enemies.indexOf(interrupted),interrupted.hp);
   assert.ok(bossDead && !fissure.mesh.visible);
+  assert.equal(state,'celebrating');assert.ok($('overlay').hidden);
+  const stoppedAt=elapsed, intAtWin=hp, crewAtWin=count, scoreAtWin=kills;
+  const dying=interrupted.o.children[0];
+  const cameraAtHit=camera.position.clone();
+  const silhouette=interrupted.o.quaternion.clone();
+  advanceVictory(.26);
+  assert.ok(dying.material.opacity<1 && !interrupted.o.quaternion.equals(silhouette));
+  const hold=interrupted.o.quaternion.clone(),opacity=dying.material.opacity;
+  advanceVictory(.03);assert.ok(interrupted.o.quaternion.equals(hold));assert.equal(dying.material.opacity,opacity);
+  advanceVictory(.37);assert.ok(camera.position.distanceTo(cameraAtHit)>0);
+  advanceVictory(.46);assert.ok(!interrupted.o.visible && camera.position.equals(cameraAtHit));
+  update(.04);assert.deepEqual([elapsed,hp,count,kills],[stoppedAt,intAtWin,crewAtWin,scoreAtWin]);
+  start();
+  const bellBoss=enemy(0,2,'boss');bellBoss.hp=5;
+  collectDrop('bell');assert.ok(bossDead && state==='celebrating');
 
   start();
   const marching=enemy(3,-16,'shield');
@@ -724,6 +747,7 @@ export function check(assert, voices) {
   // One press on either result screen resets the shift through the play button.
   for(const won of [false,true]){
     start();elapsed=25;finish(won);
+    if(won){assert.equal(state,'celebrating');assert.ok($('overlay').hidden);advanceVictory(resultsTime+.01);}
     portals.santa.update(.75);
     const approval=won?sleeve.rotation.z<-1.8:santa.getObjectByName('Coat').rotation.x>.4;
     assert.ok(approval);
@@ -739,13 +763,14 @@ export function check(assert, voices) {
   }
   const idle=run(false),active=run(true);
   assert.equal(idle.hp,0);assert.ok(active.hp>0 && active.bossDead,JSON.stringify(active));
-  assert.match(savedReport,/win at 120/);
+  assert.ok(active.time<120 && active.time>=100);
+  assert.ok(savedReport.includes('win at '+elapsed.toFixed(1)+'s'));
   assert.match(savedReport,/22.0s Rime Captain enters/);
   assert.match(savedReport,/32.0s Parcel Lobber enters/);
   assert.match(savedReport,/100.0s Snowboss enters/);
   for(const [i,name] of ['Frost Pincer','Ribbon Moth','Bellwing Ace','Twin-Tail Courier'].entries())
     assert.ok(report.events.includes([27,35,44,54][i]+'.0s '+name+' patrol enters'));
-  assert.ok(report.rows.length === 24);
+  assert.equal(report.rows.length,Math.floor((elapsed+.00001)/5));
   assert.equal(currentReport(),savedReport);
   start();assert.equal(kills,0);assert.equal(upgrades,0);
   assert.equal(report.rows.length,0);
