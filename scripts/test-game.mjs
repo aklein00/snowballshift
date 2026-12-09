@@ -1,7 +1,7 @@
 import os from 'node:os';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';
 import fs from 'node:fs';import assert from 'node:assert/strict';
 const nodes=new Map();function el(){return {textContent:'',innerHTML:'',hidden:false,style:{},focus(){},click(){this.onclick?.()},children:[],appendChild(child){this.children.push(child);child.parent=this},remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this)},replaceChildren(){this.children=[]},clientWidth:450,clientHeight:640,addEventListener(){},setAttribute(){},querySelector(){return el()},getBoundingClientRect(){return {left:0,top:0,width:450,height:640}},getContext(){return new Proxy({},{get:(_,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}})}}}
-globalThis.document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={listeners:new Map(),addEventListener(name,fn){this.listeners.set(name,fn)}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
+globalThis.document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={matchMedia:()=>({matches:false}),listeners:new Map(),addEventListener(name,fn){this.listeners.set(name,fn)}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
 const voices=[];
 globalThis.Audio=class {
   constructor(url){this.url=url;this.paused=true;voices.push(this)}

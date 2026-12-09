@@ -8,7 +8,11 @@ import { shuffleFeet } from './crew-shuffle.js';
 import { bossSweepTiming, enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
 const $=id=>document.getElementById(id),stage=$('stage');
 openMenuAudio($('sound'));
-const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
+const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});
+// The HUD is HTML; only the 3D canvas uses the lower touch-device scale.
+const renderScaleCap=window.matchMedia('(pointer: coarse)').matches ? 1.25 : 2;
+renderer.setPixelRatio(Math.min(devicePixelRatio,renderScaleCap));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(39,1,.1,420);
 positionBridgeCamera(camera);
