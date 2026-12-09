@@ -66,7 +66,7 @@ function elf(slot) {
   model.castShadow = true;
   team.add(model);
 }
-let state='ready',count=1,upgrades=0,hp=100,kills=0,elapsed=0,xTarget=0,shot=0,spawn=0,gateTimer=0,bossSpawned=false,bossDead=false,toastT=0,best=0;
+let state='ready',count=1,upgrades=0,hp=100,kills=0,elapsed=0,xTarget=0,shot=0,spawn=0,gateTimer=0,bossSpawned=false,bossDead=false,best=0;
 try{best=Number(localStorage.getItem('snowball-best'))||0}catch{}$('best').textContent=best||'—';
 const enemies=[],gates=[],bullets=[],particles=[];const keys={};
 let report = new RunReport();
@@ -132,7 +132,12 @@ function recordCrewLoss(hazard,lost) {
   cue('elf-loss');
 }
 recruit();
-function toast(t){$('toast').textContent=t;toastT=2}
+function toast(text) {
+  const message=document.createElement('span');
+  message.textContent=text;
+  message.addEventListener('animationend',()=>message.remove(),{once:true});
+  $('toast').replaceChildren(message);
+}
 function burst(x,z,color,n=8) {
   for (let i=0;i<n;i++) {
     const o=new T.Object3D();
@@ -798,7 +803,7 @@ function start(){measureNextFrame=false;report=new RunReport();outcome='';$('cop
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
-for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,aceRounds,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';toastT=0}
+for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,aceRounds,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';}
 function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
 $('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};
 window.addEventListener('keydown',e=>{
@@ -1202,7 +1207,6 @@ function frame(now) {
       p.o.position.z+=p.vz*dt;
       if(p.life<=0) {p.o.removeFromParent();particles.splice(i,1);}
     }
-    if(toastT>0) {toastT-=dt;if(toastT<=0)$('toast').textContent='';}
   }
   syncCrowd();
   syncPellets(bullets);
