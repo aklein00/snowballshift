@@ -619,6 +619,7 @@ function updateAceRounds(dt) {
 function flankInterval(time,crew) {
   if (time>=15 && time<50 && crew>=15) return 2;
   if (time>=25 && time<65 && crew>=10) return crew>=12 ? 3 : 4.25;
+  if (time>=65 && time<100 && crew>=18) return 3;
   return 7-Math.floor(time/WAVE_SECONDS);
 }
 function launchParcel(vehicle) {
@@ -1185,8 +1186,14 @@ if(elapsed<SHIFT_SECONDS-6 && spawn<=0) {
 }
 // Advance the existing clock proportionally so crossing a crew threshold
 // changes the cadence immediately without spawning a second pair at once.
-const baseInterval=7-Math.floor(elapsed/WAVE_SECONDS);
-flankTimer -= dt*baseInterval/flankInterval(elapsed,count);
+const wave=Math.floor(elapsed/WAVE_SECONDS);
+const baseInterval=7-wave;
+const interval=flankInterval(elapsed,count);
+// The fast late patrol spans the wave change at 80s. Carry its fraction
+// of a cycle into the new wave's clock so the next pair stays on time.
+if (elapsed>=65 && interval<baseInterval && Math.floor((elapsed-dt)/WAVE_SECONDS)<wave)
+  flankTimer*=baseInterval/(baseInterval+1);
+flankTimer -= dt*baseInterval/interval;
 if (elapsed < SHIFT_SECONDS-6 && flankTimer <= 0) {
   // Side-lane pairs arrive wide enough to threaten a crew camping either reward.
   for (const side of [-1, 1]) {
