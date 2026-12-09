@@ -125,6 +125,7 @@ function hitCrew(position, halfWidth, halfDepth, hazard, round=false, limit=Infi
   return lost;
 }
 function recordCrewLoss(hazard,lost) {
+  portals.santa.react('alarm');
   report.loss(hazard,lost);
   count=team.children.length;
   $('squad').textContent=count;
@@ -606,28 +607,24 @@ function updateParcels(dt) {
     removeParcel(i);
   }
 }
-// Painted catalog card: stock, striped receiver, cartridge and barrel in profile.
+// Two illustrated columns, four rows, starting with the crew's basic launcher.
 function paintWeapon(card,hp,level) {
-  const canvas=card.material.map.image, ctx=canvas.getContext('2d');
-  const w=canvas.width,h=canvas.height;
-  ctx.fillStyle='#f6e9c8';ctx.fillRect(0,0,w,h);
-  ctx.strokeStyle='#c7924c';ctx.lineWidth=8;ctx.strokeRect(6,6,w-12,h-12);
-  ctx.save();ctx.translate(56,40);
-  const shape=(color,points)=>{
-    ctx.beginPath();ctx.moveTo(...points[0]);
-    for(const point of points.slice(1))ctx.lineTo(...point);
-    ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#27373a';ctx.lineWidth=5;ctx.lineJoin='round';ctx.stroke();
-  };
-  shape('#a06649',[[0,24],[76,4],[115,14],[99,29],[76,30],[66,58],[50,55],[52,34],[4,63]]);
-  shape('#547570',[[75,4],[186,3],[201,20],[178,34],[96,30]]);
-  shape('#46585d',[[182,5],[332,5],[332,19],[183,20]]);
-  shape('#c78350',[[165,21],[248,19],[238,33],[170,36]]);
-  if(level>=2)shape('#7ebbc3',[[121,32],[151,33],[147,58],[119,54]]);
-  if(level>=3)shape('#526c75',[[206,-6],[319,-6],[319,2],[206,2]]);
-  ctx.fillStyle='#f1bf62';ctx.fillRect(316,1,16,22);ctx.fillRect(109,7,52,5);
-  ctx.restore();
-  ctx.fillStyle='#533c35';ctx.font='bold 76px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText(String(Math.max(0,hp)),w/2,146);
+  const canvas=card.material.map.image;
+  const ctx=canvas.getContext('2d');
+  const w=canvas.width, h=374, footer=270;
+  if (card.userData.weaponLevel!==level) {
+    canvas.height=h;
+    const atlas=portals.weaponArt, sw=atlas.width/2, sh=atlas.height/4;
+    const cell=level-1;
+    ctx.fillStyle='#f6e7c6';ctx.fillRect(0,0,w,footer);
+    ctx.drawImage(atlas,(cell%2)*sw,Math.floor(cell/2)*sh,sw,sh,16,5,w-32,260);
+    ctx.strokeStyle='#b98545';ctx.lineWidth=7;ctx.strokeRect(3.5,3.5,w-7,footer-3.5);
+    card.userData.weaponLevel=level;
+  }
+  ctx.fillStyle='#203d3b';ctx.fillRect(0,footer,w,h-footer);
+  ctx.fillStyle='#fff1ce';ctx.font='bold 92px sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(String(Math.max(0,hp)),w/2,footer+(h-footer)/2+4);
   card.material.map.needsUpdate=true;
 }
 const drops = [], boulders = [], flankShots = [], pulses = [];
@@ -678,8 +675,10 @@ const pickupSounds = {boulder:'boulder-bell', overdrive:'overdrive-bell', bell:'
 function collectDrop(kind) {
   const {x,z} = team.position;
   report.event(elapsed,dropNames[kind]);
-  if (kind === 'freeze') {freezeGates(); cue('banner-frost'); return;}
+  if (kind === 'freeze') {portals.santa.react('alarm'); freezeGates(); cue('banner-frost'); return;}
   cue(pickupSounds[kind]);
+  if(kind==='bell') portals.santa.cast(x,z);
+  else portals.santa.react('good');
   if (kind === 'overdrive') {rapidUntil = elapsed + 4; return;}
   if (kind === 'boulder') {
     const o = mesh(rockShape,0x797487,x,.95,z-1,1.12);
@@ -798,8 +797,8 @@ function gate(x,z,type) {
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
-function finish(win){state='ended';protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';$('overlay').querySelector('small').textContent='Press Enter to play again';$('start').focus({preventScroll:true});finishAudio(win)}
-function start(){measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
+function finish(win){state='ended';portals.santa.react(win?'win':'lose');protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';$('overlay').querySelector('small').textContent='Press Enter to play again';$('start').focus({preventScroll:true});finishAudio(win)}
+function start(){portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
@@ -881,7 +880,7 @@ function popEnemy(i) {
   const finalBoss = e.kind === 'boss';
   burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
   if (finalBoss) bossDead=true;
-  if (e.kind === 'captain') cue('captain-down');
+  if (e.kind === 'captain') {cue('captain-down');portals.santa.react('good');}
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   scene.remove(e.o); enemies.splice(i,1);
   if (e.kind==='decoy') return;
@@ -927,6 +926,7 @@ function hitCrate(crate) {
     return;
   }
   upgrades++;
+  portals.santa.react('good');
   upgradeCrew();
   burst(crate.o.position.x, crate.o.position.z, 0xffc567, 16);
   const reward = upgrades <= 2 ? 'Faster shots' : upgrades === 3 ? 'Splash rounds' : 'Wider splash';
@@ -1095,7 +1095,7 @@ for(let i=gates.length-1;i>=0;i--) {
   const collected=g.type==='crew' && g.o.position.z>=9 && g.o.position.z<=11.5
     && Math.abs(g.o.position.x-team.position.x)<1.65;
   if(collected) {
-    if (count < 25) {report.recruits++;cue('recruit');}
+    if (count < 25) {report.recruits++;cue('recruit');portals.santa.react('good');}
     recruit();
     if(count===2)toast('Crew doubled');burst(g.o.position.x,10,0x88efae,12);
   }
@@ -1180,6 +1180,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     hp = Math.max(0, hp - damage);
     toast('Workshop breached! −' + damage + ' integrity');
     cue('workshop-breach');
+    if(damage>0) portals.santa.react('alarm');
     if (!hp) { hud(); finish(false); return; }
   }
 }
@@ -1197,6 +1198,7 @@ function frame(now) {
     update(dt);
   }
   if (state!=='paused') {
+    portals.santa.update(dt);
     for (let i=particles.length-1;i>=0;i--) {
       const p=particles[i];
       p.life-=dt;

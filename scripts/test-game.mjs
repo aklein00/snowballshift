@@ -9,7 +9,8 @@ globalThis.Audio=class {
   pause(){this.paused=true}
 };
 import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
-import {actor,registerCrew} from '../dist/lantern.js';
+import {createWatchtowerSanta} from '../dist/watchtower-santa.js';
+import {actor,registerCrew,bake} from '../dist/lantern.js';
 import {MeshoptDecoder} from '../dist/vendor/meshopt_decoder.module.js';
 import {exposures,heldPose,registerEnemyMotion,poseSequence} from '../dist/enemy-motion.js';
 const crewScenes=await Promise.all(['elf-foreman','red-elf'].map(async name=>{
@@ -50,12 +51,38 @@ for (const [kind,sequence] of Object.entries(exposures)) {
     assert.deepEqual(mesh.matrixWorld.elements,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   }
 }
+const santaFile=fs.readFileSync(new URL('../dist/art/models/santa-tailored.glb',import.meta.url));
+const santaSource=(await new GLTFLoader().parseAsync(santaFile.buffer.slice(santaFile.byteOffset,santaFile.byteOffset+santaFile.byteLength),'')).scene;
+globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
-s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
+s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(), santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s+=`
 export function check(assert, voices) {
+  const santa=scene.getObjectByName('Santa on the watchtower balcony');
+  const stars=scene.getObjectByName('Bell Burst starlight');
+  const sleeve=santa.getObjectByName('Sleeve -1');
+  const x=santa.position.x;
+  portals.santa.update(.04);
+  assert.equal(santa.position.x,x);
+  portals.santa.update(.10);
+  assert.notEqual(santa.position.x,x);
+  portals.santa.update(1.3);
+  const right=santa.position.x;
+  portals.santa.update(1.25);
+  assert.ok(santa.position.x<right);
+  portals.santa.react('good');
+  portals.santa.update(.37);
+  assert.ok(sleeve.rotation.z<-1.8);
+  portals.santa.react('alarm');
+  assert.ok(sleeve.rotation.x<-1.5);
+  const card=gates.find(g=>g.type==='crate').sign;
+  for (let tier=2;tier<=8;tier++){
+    paintWeapon(card,60,tier);
+    assert.equal(card.userData.weaponLevel,tier);
+    assert.equal(card.material.map.image.height,374);
+  }
   const voice=name=>voices.find(v=>v.url.pathname.endsWith('/'+name+'.mp3'));
   assert.equal(voice('opening-handbell').paused,false);
   assert.equal(voice('menu-distant').paused,false);
@@ -383,6 +410,14 @@ export function check(assert, voices) {
   spawnDrop('bell',0,9.7);
   updateDrops(.01);
   assert.ok(!enemies.includes(inRange) && enemies.includes(beyond));
+  assert.ok(stars.visible);
+  const casting=sleeve.rotation.x;
+  portals.santa.react('good');
+  assert.equal(sleeve.rotation.x,casting);
+  portals.santa.update(.25);
+  assert.equal(stars.count,13);
+  portals.santa.update(.58);
+  assert.equal(stars.visible,false);
   assert.equal(parcels.length,0);
   spawnDrop('overdrive',0,9.7);
   updateDrops(.01);
@@ -608,6 +643,11 @@ export function check(assert, voices) {
   // One press on either result screen resets the shift through the play button.
   for(const won of [false,true]){
     start();elapsed=25;finish(won);
+    portals.santa.update(.75);
+    const approval=won?sleeve.rotation.z<-1.8:santa.getObjectByName('Coat').rotation.x>.4;
+    assert.ok(approval);
+    portals.santa.react('good');
+    assert.equal(stars.visible,false);
     const enter=(repeat,target)=>window.listeners.get('keydown')({key:'Enter',repeat,target,preventDefault(){}});
     enter(true,$('start'));assert.equal(state,'ended');
     enter(false,{closest:()=>true});assert.equal(state,'ended');
