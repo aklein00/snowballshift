@@ -47,7 +47,7 @@ function syncMusic() {
   const track = clip(score);
   if (!track.paused) return;
   track.loop = true;
-  track.volume = .32;
+  track.volume = .23;
   track.play().then(() => {
     if (shiftPlaying && soundOn) { blocked = false; updateButton(); }
   }).catch(error => {
