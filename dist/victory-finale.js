@@ -36,10 +36,11 @@ function carveSnowflake(){
   const spine=new T.BoxGeometry(.070,.59,.043);
   const lightIce=lacquer(0xb2e6f3);
   const pegShape=new T.BoxGeometry(.074,.074,.032);
+  const branchPaint=[ice,edge];
   const arms=[];rotor.name='Carved snowflake';
   for(let i=0;i<6;i++){
     const spoke=new T.Group();spoke.rotation.z=i*Math.PI/3;
-    const beam=new T.Mesh(branch,[ice,edge]);beam.name='Ice branch '+(i+1);
+    const beam=new T.Mesh(branch,branchPaint);beam.name='Ice branch '+(i+1);
     const face=new T.Mesh(cap,snow);face.position.z=.10;
     const back=face.clone();back.position.z=-.127;
     const ridge=new T.Mesh(spine,lightIce);ridge.position.set(0,.53,.152);

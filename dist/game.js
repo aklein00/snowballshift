@@ -1,6 +1,7 @@
 import {createVictoryFinale,bellLeadIn,resultsTime} from './victory-finale.js';
 import * as T from './vendor/three.module.js';
 import {cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
+import { sceneBatches } from './scene-batches.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
 import { crackedShieldPaint, iceFissure } from './ice-effects.js';
@@ -167,6 +168,7 @@ flashContext.fillRect(0,0,32,32);
 const flashMaterial = new T.SpriteMaterial({
   map:new T.CanvasTexture(flashTexture), blending:T.AdditiveBlending, depthWrite:false, toneMapped:false
 });
+const renderScene=sceneBatches(scene,camera,renderer,flashMaterial);
 function glowPuff(x,y,z,size,life) {
   const flash = new T.Sprite(flashMaterial);
   flash.position.set(x,y,z);
@@ -763,7 +765,7 @@ function freezeGates() {
 }
 function setGateIce(g, frozen) {
   g.ice.visible = frozen;
-  g.sign.material.color.setHex(frozen ? 0x94cafa : 0xffffff);
+  g.sign.material=frozen ? frozenSignPaint : recruitSign.material;
 }
 const pickupSounds = {boulder:'boulder-bell', overdrive:'overdrive-bell', bell:'burst-bell'};
 function collectDrop(kind) {
@@ -846,6 +848,9 @@ function updateFlankShots(dt) {
     if (count<before || pos.z>14) {scene.remove(shard.o); flankShots.splice(i,1);}
   }
 }
+const recruitSign=label('+1','#25684c',2.27,.65);
+const frozenSignPaint=maskGateMaterial(recruitSign.material.clone());
+frozenSignPaint.color.setHex(0x94cafa);
 const gateMaterials=new WeakMap();
 function maskGateMaterial(material) {
   Object.assign(material,{stencilWrite:true,stencilWriteMask:0,stencilFunc:T.NotEqualStencilFunc,stencilRef:1});
@@ -876,7 +881,7 @@ function gate(x,z,type) {
     mesh(box,0xf5c160,0,.53,.01,.22,.98,.94,group);
     mesh(box,0xf5c160,0,.58,.46,1.62,.15,.035,group);
   }
-  const sign=label(crew?'+1':'',crew?'#25684c':'#f6e9c8',crew ? 2.27 : 2.42, crew ? .65 : 1.77);
+  const sign=crew ? recruitSign.clone() : label('','#f6e9c8',2.42,1.77);
   sign.rotation.x=0;
   sign.position.set(0,crew?2.92:2.11,.39);group.add(sign);
   if(!crew)paintWeapon(sign,hp,tier+1);
@@ -893,7 +898,7 @@ function gate(x,z,type) {
   prepareGate(g);
   gates.push(g);
 }
-function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
+function clearGate(i){const g=gates[i];if(g.type==='crate')disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
 function revealResult(){
   state='ended';
@@ -985,6 +990,7 @@ function boxBatch(material, debris=false) {
 }
 const syncPellets=boxBatch(new T.MeshBasicMaterial({color:0xffffff}));
 const syncDebris=boxBatch(mat(0xffffff),true);
+const spareRounds=[];
 function shoot() {
   lastVolley = elapsed;
   const volley={};
@@ -992,14 +998,13 @@ function shoot() {
   for (const elf of team.children) {
     const bx=team.position.x+elf.position.x-.2;
     const bz=team.position.z+elf.position.z-.7;
-    const o=new T.Object3D();
+    const round=spareRounds.pop() || {o:new T.Object3D()};
+    const o=round.o;
     o.position.set(bx,elf.position.y+elf.userData.shotHeight-.18*elf.morphTargetInfluences[0],bz);
     o.scale.set(.057,.057,.26);
-    bullets.push({
-      o,
-      speed,volley,
-      radius: upgrades < 3 ? 0 : 1.1 + .12 * (upgrades - 3)
-    });
+    round.speed=speed;round.volley=volley;
+    round.radius=upgrades < 3 ? 0 : 1.1 + .12 * (upgrades - 3);
+    bullets.push(round);
   }
   fireWeapon(upgrades, elapsed < rapidUntil);
 }
@@ -1265,6 +1270,7 @@ for(let i=gates.length-1;i>=0;i--) {
 }
 for (let i = bullets.length - 1; i >= 0; i--) {
   if (advanceBullet(bullets[i], dt)) {
+    spareRounds.push(bullets[i]);
     bullets.splice(i, 1);
   }
   if(state!=='playing')return;
@@ -1382,7 +1388,7 @@ function frame(now) {
   syncCrowd();
   syncPellets(outcome==='win'?[]:bullets);
   syncDebris(particles);
-  renderer.render(scene,camera);
+  renderScene();
   positionHealthBars();
 }
 requestAnimationFrame(frame);
