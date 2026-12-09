@@ -199,7 +199,7 @@ export function createVictoryFinale(scene,camera){
   const chips=snowBatch(new T.DodecahedronGeometry(1,0),powder,520,root);
   const shards=snowBatch(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({toneMapped:false}),350,root);
   const homeCam=camera.position.clone(),origin=new T.Vector3(),crew=new T.Vector3(),p=new T.Vector3();
-  const viewOrigin=new T.Vector3(),target=new T.Vector3(),focus=new T.Vector3();
+  const viewOrigin=new T.Vector3(),target=new T.Vector3();
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   let fall=null,audio=null,age=0,stalled=0,lastAudio=0,impacted=false;
   const white=0xf3fbff,blue=0x98c8e4,sun=0xffdf92;
@@ -214,15 +214,6 @@ export function createVictoryFinale(scene,camera){
     camera.position.copy(homeCam);
     camera.position.x+=.115*shake*Math.cos(bump*88);camera.position.y+=.075*shake*Math.sin(bump*97);
     camera.updateMatrixWorld();
-    // Optical reframing keeps the painted scenery registered to the bridge.
-    const push=fall&&!reducedMotion?smooth(unit(t,0,.28))*(1-smooth(unit(t,impactTime+.12,1.55))):0;
-    camera.zoom=1+.43*push;camera.updateProjectionMatrix();
-    if(push){
-      focus.copy(origin);focus.y+=1.5;focus.project(camera);
-      camera.projectionMatrix.elements[8]+=focus.x*push*.71;
-      camera.projectionMatrix.elements[9]+=focus.y*push*.48;
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    }
     fall?.draw(t);
     const pull=smooth(unit(t,3.12,3.63));
     screenPoint(0,mix(.42,.65,pull),5.6,crest.group.position);
@@ -311,7 +302,7 @@ export function createVictoryFinale(scene,camera){
   function reset(){
     root.visible=false;fall?.clear();fall=null;audio=null;
     age=stalled=lastAudio=0;impacted=false;
-    camera.position.copy(homeCam);camera.zoom=1;camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    camera.position.copy(homeCam);camera.updateMatrixWorld();
   }
   return {
     reset,
