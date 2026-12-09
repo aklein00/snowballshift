@@ -393,6 +393,7 @@ export function check(assert, voices) {
   damageMonster(enemies.indexOf(interrupted),types.boss.hp/2);
   for(let i=0;i<100;i++){elapsed+=1/60;moveMelee(interrupted,1/60);}
   assert.ok(fissure.mesh.visible);
+  const gameplayProjection=camera.projectionMatrix.clone();
   damageMonster(enemies.indexOf(interrupted),interrupted.hp);
   assert.ok(bossDead && !fissure.mesh.visible);
   assert.equal(state,'celebrating');assert.ok($('overlay').hidden);
@@ -402,6 +403,7 @@ export function check(assert, voices) {
   const shin=interrupted.o.getObjectByName('FarShin'),thigh=interrupted.o.getObjectByName('FarThigh');
   const tall=pelvis.position.y;
   advanceVictory(.30);
+  assert.ok(camera.projectionMatrix.equals(gameplayProjection),'Keep the gameplay framing as the Snowboss falls');
   assert.ok(pelvis.position.y<tall-.4 && shin.quaternion.angleTo(thigh.quaternion)>.55);
   const hold=chest.quaternion.clone(),opacity=chest.material.opacity;
   advanceVictory(.04);assert.ok(chest.quaternion.equals(hold));assert.equal(chest.material.opacity,opacity);
@@ -413,6 +415,7 @@ export function check(assert, voices) {
   assert.ok(chest.position.y<atBrace-.12);
   assert.ok(interrupted.o.quaternion.equals(orientation) && camera.position.equals(cameraAtHit));
   advanceVictory(.20);assert.ok(camera.position.distanceTo(cameraAtHit)>0);
+  assert.ok(camera.projectionMatrix.equals(gameplayProjection),'Impact shake must preserve the gameplay framing');
   advanceVictory(.25);assert.ok(!interrupted.o.visible && camera.position.equals(cameraAtHit));
   update(.04);assert.deepEqual([elapsed,hp,count,kills],[stoppedAt,intAtWin,crewAtWin,scoreAtWin]);
   start();
