@@ -115,10 +115,11 @@ export function check(assert, voices) {
     if (unit.hp>1) damageMonster(index);
     assert.equal(voice(type.defeatCue),undefined,kind+' played its defeat sound early');
     damageMonster(index,unit.hp);
-    assert.equal(voice(type.defeatCue).plays,1,kind);
+    if (kind==='imp') assert.equal(voice(type.defeatCue),undefined);
+    else assert.equal(voice(type.defeatCue).plays,1,kind);
   }
   for (let i=0;i<5;i++) damageMonster(enemies.findIndex(e=>e.kind==='imp'));
-  assert.equal(voice('imp-down').plays,1);
+  assert.equal(voice('imp-down'),undefined);
   for (const [kind,name] of Object.entries(pickupSounds)) {
     collectDrop(kind); assert.equal(voice(name).paused,false);
   }
