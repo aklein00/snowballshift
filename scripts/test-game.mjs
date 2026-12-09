@@ -596,10 +596,14 @@ export function check(assert, voices) {
   assert.ok(!rapidUntil && !frozenUntil && !nextDrop);
   assert.ok(!drops.length && !boulders.length && !pulses.length);
 
-  // The extra pair cadence is limited to the middle window and large crews.
+  // Flanker intervals follow each timing window and the current crew size.
   assert.deepEqual([9,10,11,12,14,15,25].map(n=>flankInterval(30,n)),[7,4.25,4.25,3,3,2,2]);
   assert.deepEqual([24.99,25,64.99,65].map(t=>flankInterval(t,12)),[7,3,3,6]);
   assert.deepEqual([14.99,15,49.99,50,65].map(t=>flankInterval(t,15)),[7,2,2,3,6]);
+  for (const t of [65,79.99,80,99.99]) {
+    assert.deepEqual([17,18,25].map(n=>flankInterval(t,n)),[t<80 ? 6 : 5,3,3]);
+  }
+  assert.equal(flankInterval(100,18),5);
   // Cross both sides of the threshold halfway through a reinforcement cycle.
   start();elapsed=30;spawn=shot=gateTimer=20;flankTimer=0;
   while(gates.length)clearGate(0);
@@ -619,6 +623,36 @@ export function check(assert, voices) {
   assert.equal(flankers(),4);
   for(let i=0;i<12;i++)step();
   assert.equal(flankers(),6);
+  // One cycle straddles the wave change at 80. Dropping an elf and
+  // recruiting it back both change the pace of the cycle already underway.
+  start();elapsed=78;flankTimer=0;
+  while(count<18)recruit();
+  while(gates.length)clearGate(0);
+  enemies.length=0;spawn=shot=gateTimer=30;nextPatrol=8;nextDrop=dropSchedule.length;
+  nextShields=nextLobber=120;captainSpawned=true;
+  protectedUntil=elapsed+20;
+  const pairTimes=[];
+  const tickFlankers=(frames)=>{
+    for(let i=0;i<frames;i++){
+      step();
+      if(enemies.some(e=>e.canThrow && e.enteredAt===elapsed)){
+        assert.equal(enemies.filter(e=>e.canThrow && e.enteredAt===elapsed).length,2);
+        pairTimes.push(elapsed);
+      }
+    }
+  };
+  tickFlankers(181);
+  assert.equal(pairTimes.length,2);
+  assert.ok(Math.abs(pairTimes[1]-pairTimes[0]-3)<.02);
+  tickFlankers(90);protectedUntil=0;
+  hitCrew(team.position,.01,.01,'test',false,1);assert.equal(count,17);
+  protectedUntil=elapsed+20;
+  tickFlankers(119);assert.equal(pairTimes.length,2);
+  tickFlankers(33);assert.equal(pairTimes.length,3);
+  assert.ok(Math.abs(pairTimes[2]-pairTimes[1]-4)<.04);
+  tickFlankers(120);recruit();assert.equal(count,18);
+  tickFlankers(110);assert.equal(pairTimes.length,4);
+  assert.ok(Math.abs(pairTimes[3]-pairTimes[2]-3.8)<.05);
   start();elapsed=22;spawn=shot=10;step();
   const captain=enemies.find(e=>e.kind==='captain');
   assert.equal(enemies.filter(e=>e.kind==='shield').length,2); // Only the scheduled pair.
