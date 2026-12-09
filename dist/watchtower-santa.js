@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 
-const home = new T.Vector3(8.70,7.06,-6.70);
+const home = new T.Vector3(8.70,7.06,-6.57);
 const exposure = .125;
 const hold = {good:1.25, alarm:1.5, cast:1.25, win:Infinity, lose:Infinity};
 const priority = {pace:0, good:1, alarm:2, cast:3, win:4, lose:4};
@@ -112,7 +112,7 @@ function bellSpell(scene) {
 export function createWatchtowerSanta(scene,source,bake) {
   const {root,body,head,arms,legs,mitten}=cutTailoredRig(source,bake);
   scene.add(root);
-  root.scale.set(.86,.71,.78);
+  root.scale.set(.82,.69,.73);
   const spell=bellSpell(scene);
   const target=new T.Vector3();
   let mood,age,walkTime,lastPose,castYaw;
