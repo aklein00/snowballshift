@@ -1,7 +1,7 @@
 import os from 'node:os';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';
 import fs from 'node:fs';import assert from 'node:assert/strict';
 const nodes=new Map();function el(){return {textContent:'',innerHTML:'',hidden:false,style:{},focus(){},click(){this.onclick?.()},children:[],appendChild(child){this.children.push(child);child.parent=this},remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this)},replaceChildren(){this.children=[]},clientWidth:450,clientHeight:640,addEventListener(){},setAttribute(){},querySelector(){return el()},getBoundingClientRect(){return {left:0,top:0,width:450,height:640}},getContext(){return new Proxy({},{get:(_,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}})}}}
-globalThis.document={getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={listeners:new Map(),addEventListener(name,fn){this.listeners.set(name,fn)}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
+globalThis.document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)},createElement:el};globalThis.window={listeners:new Map(),addEventListener(name,fn){this.listeners.set(name,fn)}};globalThis.devicePixelRatio=1;globalThis.localStorage={getItem(){return null},setItem(){}};globalThis.requestAnimationFrame=()=>{};globalThis.ResizeObserver=class{observe(){}};
 const voices=[];
 globalThis.Audio=class {
   constructor(url){this.url=url;this.paused=true;voices.push(this)}
@@ -56,17 +56,30 @@ let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/th
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
 s+=`
 export function check(assert, voices) {
-  assert.equal(soundOn,true);
-  assert.equal(voices.length,0);
+  const voice=name=>voices.find(v=>v.url.pathname.endsWith('/'+name+'.mp3'));
+  assert.equal(voice('opening-handbell').paused,false);
+  assert.equal(voice('menu-distant').paused,false);
   $('start').onclick();
-  const music=voices.find(audio=>audio.loop);
+  const music=voice('snowbound-warcarol');
+  assert.equal(voice('menu-distant').paused,true);
   assert.equal(music.paused,false);
+  pause(); assert.equal(music.paused,true); assert.equal(voice('menu-distant').paused,false);
+  pause(); assert.equal(music.paused,false); assert.equal(voice('menu-distant').paused,true);
+  for (const [kind,name] of Object.entries(pickupSounds)) {
+    collectDrop(kind); assert.equal(voice(name).paused,false);
+  }
+  collectDrop('freeze'); assert.equal(voice('banner-frost').paused,false);
+  finish(true); assert.equal(voice('holiday-spark').paused,false); assert.equal(music.paused,true);
+  assert.equal(voice('menu-distant').paused,true);
+  voice('holiday-spark').onended(); assert.equal(voice('menu-distant').paused,false);
+  start(); finish(true); start(); assert.equal(voice('holiday-spark').paused,true);
+  finish(false); assert.equal(voice('loss').paused,false); start(); assert.equal(voice('loss').paused,true);
   $('sound').onclick();
   assert.ok(voices.every(audio=>audio.paused));
   $('sound').onclick();
   assert.equal(music.paused,false);
   $('sound').onclick();
-  assert.equal(soundOn,false);
+
   assert.equal($('sound').textContent,'♪ OFF');
   start();
   assert.equal(count,1);assert.equal(enemies.length,70);
