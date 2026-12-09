@@ -195,6 +195,7 @@ const tint = new T.Color();
 let snowSerial = 0;
 let flankTimer = 6;
 let nextShields = 12, nextLobber = 32, captainSpawned = false;
+const patrolEntryZ=-26;
 const guidePatrols = [
   {kind:'pincer', time:27}, {kind:'moth', time:35},
   {kind:'ace', time:44}, {kind:'courier', time:54}
@@ -425,11 +426,17 @@ function fieldPatrol() {
   nextPatrol++;
   const side=cycle%2 ? -1 : 1;
   if (kind==='moth' && enemies.some(e=>e.kind==='moth')) return;
-  const entries=kind==='pincer' ? [-1,1] : [side];
-  for (const lane of entries) {
-    const x=kind==='courier' ? -4*lane : kind==='ace' ? 0 : lane*1.8;
-    const unit=enemy(x,-26,kind);
-    Object.assign(unit,{age:0,entryX:x,side:lane,decoys:0});
+  if (kind==='pincer') {
+    // Split from the side opposite the crew. The leading Pincer stays on
+    // the rail while its partner cuts toward where the elves stood on entry.
+    const entrySide=team.position.x===0 ? side : -Math.sign(team.position.x);
+    enemy(entrySide*4.9,patrolEntryZ+2.4,kind);
+    const cutter=enemy(entrySide*2.8,patrolEntryZ,kind);
+    Object.assign(cutter,{age:0,entryX:cutter.o.position.x,targetX:team.position.x});
+  } else {
+    const x=kind==='courier' ? -4*side : kind==='ace' ? 0 : side*1.8;
+    const unit=enemy(x,patrolEntryZ,kind);
+    Object.assign(unit,{age:0,entryX:x,side,decoys:0});
   }
   report.event(elapsed,types[kind].name+' patrol enters');
 }
@@ -437,8 +444,8 @@ function movePatrol(e, dt) {
   const pos=e.o.position;
   e.age+=dt;
   if (e.kind==='pincer') {
-    // All members take the same sideways step, then hold their rank.
-    pos.x=e.entryX+1.25*T.MathUtils.clamp(2*Math.sin(1.8*e.age),-1,1);
+    const progress=T.MathUtils.clamp((pos.z-patrolEntryZ)/(team.position.z-patrolEntryZ),0,1);
+    pos.x=T.MathUtils.lerp(e.entryX,e.targetX,progress);
   } else if (e.kind==='moth') {
     if (e.age >= 1 && e.age - dt < 1) cue('ribbon-flutter');
     moveMoth(e,dt);
@@ -856,7 +863,8 @@ function gate(x,z,type) {
   const group=new T.Group();
   group.position.set(x,0,z);scene.add(group);
   const crew=type==='crew';
-  const hp=crew?0:36 + 24 * (upgrades + 1) ** 2;
+  const tier=crew ? 0 : upgrades+1;
+  const hp=crew ? 0 : 36+24*tier**2;
   group.add(portals[type].clone());
   if(!crew) {
     mesh(box,0xa33235,0,.52,0,1.6,.95,.9,group);
@@ -866,8 +874,9 @@ function gate(x,z,type) {
   const sign=label(crew?'+1':'',crew?'#25684c':'#f6e9c8',crew ? 2.27 : 2.42, crew ? .65 : 1.77);
   sign.rotation.x=0;
   sign.position.set(0,crew?2.92:2.11,.39);group.add(sign);
-  if(!crew)paintWeapon(sign,hp,upgrades+2);
-  const g = {o:group,type,hp,sign};
+  if(!crew)paintWeapon(sign,hp,tier+1);
+  const g = {o:group,type,tier,hp,sign};
+  if (tier===3) report.observeSplashCrate(hp);
   if (crew) {
     const ice = new T.Group(); group.add(ice);
     for (const side of [-1,1]) {
@@ -1050,8 +1059,9 @@ function hitMonster(index, radius, volley) {
 }
 function hitCrate(crate) {
   crate.hp--;
+  if (crate.tier===3) report.observeSplashCrate(crate.hp);
   if (crate.hp > 0) {
-    paintWeapon(crate.sign, crate.hp, upgrades + 2);
+    paintWeapon(crate.sign, crate.hp, crate.tier + 1);
     return;
   }
   upgrades++;
@@ -1293,7 +1303,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     const travel=Math.hypot(e.o.position.x-oldX,e.o.position.z-oldZ);
     e.walkTime+=travel*e.poseRate/types[e.kind].stride;
   }
-  if (e.kind==='pincer') e.o.rotation.y=.42*Math.atan2(e.vx,speed);
+  if (e.kind==='pincer') e.o.rotation.y=Math.atan2(e.vx,speed);
   if (e.kind!=='imp') e.o.children[0].geometry=enemyPose(e,elapsed);
   if (e.diveTarget && e.o.position.z>=e.diveTarget.z) {
     const {x,z}=e.diveTarget;
