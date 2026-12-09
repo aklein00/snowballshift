@@ -58,20 +58,18 @@ s+=`
 export function check(assert, voices) {
   const voice=name=>voices.find(v=>v.url.pathname.endsWith('/'+name+'.mp3'));
   assert.equal(voice('opening-handbell').paused,false);
-  assert.equal(voice('menu-distant').paused,false);
+  assert.deepEqual(voices.filter(v=>v.loop),[]);
   $('start').onclick();
   const music=voice('snowbound-warcarol');
-  assert.equal(voice('menu-distant').paused,true);
   assert.equal(music.paused,false);
-  pause(); assert.equal(music.paused,true); assert.equal(voice('menu-distant').paused,false);
-  pause(); assert.equal(music.paused,false); assert.equal(voice('menu-distant').paused,true);
+  pause(); assert.equal(music.paused,true);
+  pause(); assert.equal(music.paused,false);
   for (const [kind,name] of Object.entries(pickupSounds)) {
     collectDrop(kind); assert.equal(voice(name).paused,false);
   }
   collectDrop('freeze'); assert.equal(voice('banner-frost').paused,false);
   finish(true); assert.equal(voice('holiday-spark').paused,false); assert.equal(music.paused,true);
-  assert.equal(voice('menu-distant').paused,true);
-  voice('holiday-spark').onended(); assert.equal(voice('menu-distant').paused,false);
+  assert.ok(voices.filter(v=>v.loop).every(v=>v.paused));
   start(); finish(true); start(); assert.equal(voice('holiday-spark').paused,true);
   finish(false); assert.equal(voice('loss').paused,false); start(); assert.equal(voice('loss').paused,true);
   $('sound').onclick();

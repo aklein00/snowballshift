@@ -26,8 +26,7 @@ function clip(name, voice = 0) {
   }
   return assets.get(key);
 }
-const menuScore = 'menu-distant';
-let music = menuScore;
+let shiftPlaying = false;
 let resultSound = null;
 let soundButton;
 let blocked = false;
@@ -41,24 +40,22 @@ function updateButton() {
 }
 
 function syncMusic() {
-  for (const name of [score, menuScore]) {
-    if (name !== music || !soundOn || document.hidden) {
-      assets.get(name)?.pause();
-      continue;
-    }
-    const track = clip(name);
-    if (!track.paused) continue;
-    track.loop = true;
-    track.volume = name === menuScore ? .19 : .32;
-    track.play().then(() => {
-      if (music === name && soundOn) { blocked = false; updateButton(); }
-    }).catch(error => {
-      if (error.name === 'NotAllowedError' && music === name && soundOn) {
-        blocked = true;
-        updateButton();
-      }
-    });
+  if (!shiftPlaying || !soundOn || document.hidden) {
+    assets.get(score)?.pause();
+    return;
   }
+  const track = clip(score);
+  if (!track.paused) return;
+  track.loop = true;
+  track.volume = .32;
+  track.play().then(() => {
+    if (shiftPlaying && soundOn) { blocked = false; updateButton(); }
+  }).catch(error => {
+    if (error.name === 'NotAllowedError' && shiftPlaying && soundOn) {
+      blocked = true;
+      updateButton();
+    }
+  });
 }
 
 function welcome() {
@@ -68,8 +65,15 @@ function welcome() {
   openingPending = true;
   bell.play().then(() => {
     openingPlayed = true;
+    blocked = false;
+    updateButton();
     try { sessionStorage.setItem('snowy-welcomed', '1'); } catch {}
-  }).catch(() => {}).finally(() => { openingPending = false; });
+  }).catch(error => {
+    if (error.name === 'NotAllowedError' && soundOn && !document.hidden) {
+      blocked = true;
+      updateButton();
+    }
+  }).finally(() => { openingPending = false; });
 }
 
 export function openMenuAudio(button) {
@@ -93,7 +97,7 @@ export function openMenuAudio(button) {
   window.addEventListener('keydown', gesture);
   function suspend() {
     for (const audio of assets.values()) audio.pause();
-    if (resultSound) { resultSound = null; music = menuScore; }
+    resultSound = null;
   }
   window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', activate);
@@ -109,7 +113,7 @@ export function soundEnabled(value) {
   try { sessionStorage.setItem('snowy-sound', value ? 'on' : 'off'); } catch {}
   if (!soundOn) {
     for (const audio of assets.values()) audio.pause();
-    if (resultSound) { resultSound = null; music = menuScore; }
+    resultSound = null;
   }
   updateButton();
   syncMusic();
@@ -123,27 +127,19 @@ export function playing(value, restart = false) {
     if (track) track.currentTime = 0;
     lastPlayed.clear();
   }
-  music = value ? score : menuScore;
+  shiftPlaying = value;
   syncMusic();
 }
 
 export function finishAudio(win) {
-  music = null;
+  shiftPlaying = false;
   syncMusic();
-  if (!soundOn || document.hidden) { music = menuScore; return; }
+  if (!soundOn || document.hidden) return;
   const sting = clip(win ? 'holiday-spark' : 'loss');
   resultSound = sting;
-  const returnToMenu = () => {
-    if (resultSound !== sting) return;
-    resultSound = null;
-    music = menuScore;
-    syncMusic();
-  };
-  sting.onended = returnToMenu;
-  sting.onerror = returnToMenu;
   sting.currentTime = 0;
   sting.volume = win ? .46 : cueVolume.loss;
-  sting.play().catch(returnToMenu);
+  sting.play().catch(() => {});
 }
 export function cue(name) {
   if (!soundOn) return;
