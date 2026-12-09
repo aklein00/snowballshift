@@ -55,7 +55,7 @@ const santaFile=fs.readFileSync(new URL('../dist/art/models/santa-tailored.glb',
 const santaSource=(await new GLTFLoader().parseAsync(santaFile.buffer.slice(santaFile.byteOffset,santaFile.byteOffset+santaFile.byteLength),'')).scene;
 globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(), santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s+=`
@@ -313,6 +313,53 @@ export function check(assert, voices) {
   damageMonster(enemies.indexOf(shield),shield.hp);
   assert.ok(!enemies.includes(shield));
 
+  const protectedBrute=enemy(0,-7,'shield');
+  const neighbor=enemy(.6,-7,'courier');
+  const bruteIndex=enemies.indexOf(protectedBrute), neighborIndex=enemies.indexOf(neighbor);
+  const firstBruteVolley={}, secondBruteVolley={},thirdBruteVolley={};
+  hitMonster(bruteIndex,1.1,firstBruteVolley);
+  for(let i=0;i<12;i++) hitMonster(neighborIndex,1.1,firstBruteVolley);
+  assert.equal(protectedBrute.shieldHits,1);
+  assert.equal(protectedBrute.o.children[0].material,shieldPaint[1]);
+  damageMonster(bruteIndex,1,secondBruteVolley);
+  damageMonster(bruteIndex,1,firstBruteVolley); // A trailing shot from an older volley.
+  assert.equal(protectedBrute.shieldHits,2);
+  assert.equal(protectedBrute.o.children[0].material,shieldPaint[2]);
+  damageMonster(bruteIndex,1,thirdBruteVolley);
+  damageMonster(bruteIndex,2,thirdBruteVolley); // Exposed body takes full damage.
+  assert.equal(protectedBrute.hp,types.shield.hp-5);
+
+  for (const side of [-1,1]) {
+    start();while(count<5) recruit();
+    const boss=enemy(side*3.3,-4,'boss'), index=enemies.indexOf(boss);
+    damageMonster(index,types.boss.hp/2);
+    damageMonster(index,1);
+    assert.equal(boss.hp,types.boss.hp/2-1);
+    assert.equal(report.events.filter(line=>line.includes('ice sweep')).length,1);
+    assert.equal(boss.sweep.side,side);
+    team.position.x=side*3.9;
+    const tick=()=>{elapsed+=1/60;moveMelee(boss,1/60);};
+    while (!fissure.mesh.visible && elapsed<3) tick();
+    assert.ok(fissure.mesh.visible);
+    const fist=new T.Vector3(boss.stroke.x,0,boss.stroke.z).applyQuaternion(boss.o.quaternion).add(boss.o.position);
+    assert.ok(Math.abs(fist.x-boss.sweep.lane)<.02);
+    while (elapsed-boss.sweep.impactAt<bossSweepTiming.warning-.04) tick();
+    assert.equal(count,5); // Standing on the warning is safe.
+    team.position.x=side<0 ? 0 : -5;
+    while (boss.sweep && elapsed<6) tick();
+    assert.ok(!boss.sweep && !fissure.mesh.visible);
+    assert.equal(count,side<0 ? 4 : 5);
+    assert.equal(report.losses['Snowboss ice sweep']||0,side<0 ? 1 : 0);
+    damageMonster(index,1);assert.ok(!boss.sweep);
+  }
+  start();
+  const interrupted=enemy(-2,-10,'boss');
+  damageMonster(enemies.indexOf(interrupted),types.boss.hp/2);
+  for(let i=0;i<100;i++){elapsed+=1/60;moveMelee(interrupted,1/60);}
+  assert.ok(fissure.mesh.visible);
+  damageMonster(enemies.indexOf(interrupted),interrupted.hp);
+  assert.ok(bossDead && !fissure.mesh.visible);
+
   start();
   const marching=enemy(3,-16,'shield');
   const before=marching.walkTime;
@@ -498,6 +545,40 @@ export function check(assert, voices) {
   const breacher=enemy(4,15,'lobber');
   step();assert.ok(!healthLayer.children.includes(breacher.bar));
   start();assert.equal(healthLayer.children.length,0);
+  // Use the scheduled 80-second pair. Keep bullets and the rest of the wave
+  // away so both crews face the same two enemies.
+  for (const scenario of ['small','paired','crew shrinks','Ace defeated','Lobber defeated']) {
+    start();elapsed=79.99;nextPatrol=6;nextLobber=80;nextShields=84;captainSpawned=true;
+    while (count<(scenario==='small' ? 14 : 15)) recruit();
+    while(gates.length)clearGate(0);
+    spawn=shot=gateTimer=10;team.position.x=xTarget=-.5;
+    step();
+    const flyer=enemies.find(e=>e.kind==='ace'),vehicle=enemies.find(e=>e.kind==='lobber');
+    assert.equal(enemies.filter(e=>e.kind!=='imp').length,2);
+    assert.equal(Boolean(flyer.crossing),scenario!=='small');
+    if(scenario==='crew shrinks')hitCrew(team.position,.01,.01,'test',false,1);
+    if(scenario==='Ace defeated')popEnemy(enemies.indexOf(flyer));
+    if(scenario==='Lobber defeated')popEnemy(enemies.indexOf(vehicle));
+    for(let i=0;i<48;i++)step();
+    const attacks=report.events.filter(e=>e.includes('Ace strafes'));
+    if(scenario==='paired') {
+      assert.equal(attacks.length,1);assert.equal(parcels.length,1);
+      assert.equal(parcels[0].radius,.81);assert.equal(parcels[0].duration,1.8);
+      const target=parcels[0].target.clone(),aim=flyer.aim.clone();
+      assert.ok(aceRounds.length>0 && aceRounds[0].velocity.x>0);
+      assert.ok(aim.x<target.x && flyer.o.position.x>flyer.crossing.startX);
+      xTarget=4;
+      for(let i=0;i<30;i++)step();
+      assert.ok(target.equals(parcels[0].target) && aim.equals(flyer.aim));
+      assert.equal(aceRounds.length,5);
+    } else {
+      assert.equal(attacks.length,0);assert.equal(parcels.length,0);
+      if(scenario!=='Lobber defeated'){
+        for(let i=0;i<45;i++)step();
+        assert.equal(parcels.length,1); // Ordinary first launch at 1.5 seconds.
+      }
+    }
+  }
   start();elapsed=27;fieldPatrol();
   const pincers=enemies.filter(e=>e.kind==='pincer');
   assert.equal(pincers.length,2);
@@ -636,7 +717,9 @@ export function check(assert, voices) {
       if (elapsed <= 10) assert.ok(enemies.every(e => e.kind === 'imp'));
       peak=Math.max(peak,enemies.length);
     }
-    return {hp,kills,bossDead,time:Math.round(elapsed),count,upgrades,peak};
+    const bossEncounter=report.encounters.get('Snowboss');
+    const bossSeconds=bossEncounter ? Number(bossEncounter.seconds.toFixed(1)) : null;
+    return {hp,kills,bossDead,bossSeconds,time:Math.round(elapsed),count,upgrades,peak};
   }
   // One press on either result screen resets the shift through the play button.
   for(const won of [false,true]){
