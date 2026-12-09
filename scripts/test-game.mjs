@@ -203,6 +203,32 @@ export function check(assert, voices) {
   assert.equal(report.frameMillis,92);
   assert.match(currentReport(),/avg FPS/);
 
+  // The low-water mark belongs to the splash unlock across all its offers.
+  start();
+  const splashLine=()=>currentReport().split('\\n').find(line=>line.startsWith('Splash upgrade crate,'));
+  const offer=()=>{gate(4.6,-12,'crate');return gates.at(-1);};
+  const lowerTo=(crate,hp)=>{while(crate.hp>hp)hitCrate(crate);};
+  lowerTo(gates.find(g=>g.type==='crate'),0);
+  lowerTo(offer(),0);
+  assert.ok(splashLine().endsWith('none appeared'));
+  const firstSplash=offer();
+  assert.ok(splashLine().endsWith('252 / 252 HP'));
+  lowerTo(firstSplash,37);
+  firstSplash.o.position.z=15;step();
+  assert.ok(!gates.includes(firstSplash));
+  const secondSplash=offer();
+  lowerTo(secondSplash,38);
+  pause();assert.ok(splashLine().endsWith('37 / 252 HP'));pause();
+  elapsed=5;report.sample(elapsed,1/60,false,count,upgrades,hp);
+  lowerTo(secondSplash,9);
+  assert.ok(splashLine().endsWith('9 / 252 HP'));
+  lowerTo(secondSplash,0);
+  lowerTo(offer(),1); // Wider splash is a separate reward.
+  assert.ok(splashLine().endsWith('0 / 252 HP (cleared)'));
+  bullets.length=0;enemy(0,9.5);shot=10;step();
+  assert.equal(state,'ended');assert.ok(savedReport.includes(splashLine()));
+  start();assert.ok(splashLine().endsWith('none appeared'));
+
   // A finishing shot on the contact frame saves the last elf.
   start();
   team.position.x = xTarget = 4.6;
@@ -645,13 +671,36 @@ export function check(assert, voices) {
       }
     }
   }
-  start();elapsed=27;fieldPatrol();
-  const pincers=enemies.filter(e=>e.kind==='pincer');
-  assert.equal(pincers.length,2);
-  pincers.forEach(e=>movePatrol(e,.5));
-  assert.ok(pincers[0].o.position.x>pincers[0].entryX+1);
-  assert.ok(Math.abs(pincers[1].o.position.x-pincers[0].o.position.x-3.6)<.001);
-  elapsed=35;fieldPatrol();
+  // Follow both scheduled paths all the way to the elves. The crew moves
+  // into the gap after entry, so a homing cutter would fail this check.
+  for(const [patrol,crewX,expectedSide] of [[0,0,1],[4,0,-1],[4,5.5,-1],[8,-5.5,1]]) {
+    start();while(count<25)recruit();
+    while(gates.length)clearGate(0);
+    enemies.length=0;
+    spawn=shot=gateTimer=flankTimer=30;
+    nextShields=nextLobber=120;captainSpawned=bossSpawned=true;nextDrop=dropSchedule.length;
+    elapsed=27+36*(patrol/4)-.005;nextPatrol=patrol;
+    team.position.x=xTarget=crewX;step();
+    const pair=enemies.filter(e=>e.kind==='pincer');
+    assert.equal(pair.length,2);
+    const [runner,cutter]=pair;
+    const lane=runner.o.position.x;
+    const direction=Math.sign(crewX-cutter.entryX);
+    assert.equal(Math.sign(lane),expectedSide);
+    assert.ok(runner.o.position.z>cutter.o.position.z);
+    xTarget=(lane+crewX)/2;
+    let previous=cutter.o.position.x;
+    for(let frame=0;frame<480 && cutter.o.position.z<team.position.z;frame++){
+      step();
+      assert.equal(runner.o.position.x,lane);
+      assert.ok((cutter.o.position.x-previous)*direction>=0);
+      previous=cutter.o.position.x;
+    }
+    assert.ok(cutter.o.position.z>=team.position.z);
+    assert.ok(Math.abs(cutter.o.position.x-crewX)<.001 && Math.abs(crewX-lane)>=4.9);
+    assert.equal(count,25);
+  }
+  start();elapsed=35;nextPatrol=1;fieldPatrol();
   const moths=enemies.filter(e=>e.kind==='moth');
   moths.forEach(e=>movePatrol(e,2));
   assert.equal(moths.length,1);

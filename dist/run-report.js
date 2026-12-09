@@ -4,6 +4,7 @@ export class RunReport {
     this.rows = [];
     this.events = [];
     this.encounters = new Map();
+    this.splashCrate=null;
     this.from = 0;
     this.resetWindow();
   }
@@ -28,6 +29,11 @@ export class RunReport {
   }
   loss(source, count) {
     this.losses[source] = (this.losses[source] || 0) + count;
+  }
+  observeSplashCrate(hp) {
+    // The first observation is the full HP of the first tier-three crate.
+    if (!this.splashCrate) this.splashCrate={full:hp,lowest:hp};
+    else this.splashCrate.lowest=Math.min(this.splashCrate.lowest,hp);
   }
   encounter(name, lifetime, breached) {
     let totals=this.encounters.get(name);
@@ -59,9 +65,12 @@ export class RunReport {
       const mean=t.seconds/(t.defeated+t.breached);
       return name+' '+mean.toFixed(1)+'s ('+t.defeated+' defeated, '+t.breached+' breached)';
     });
-    return ['Snowy Shift v0.23 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+    const crate=this.splashCrate;
+    const splash=crate ? crate.lowest+' / '+crate.full+' HP'+(crate.lowest===0 ? ' (cleared)' : '') : 'none appeared';
+    return ['Snowy Shift v0.24 | ' + outcome + ' at ' + time.toFixed(1) + 's',
       'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms',
-      ...rows, 'Special enemies, average time from entry to defeat or breach: '+(lifetimes.join(' / ') || 'none'),
+      ...rows, 'Splash upgrade crate, lowest remaining HP: '+splash,
+      'Special enemies, average time from entry to defeat or breach: '+(lifetimes.join(' / ') || 'none'),
       'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
   }
 }
