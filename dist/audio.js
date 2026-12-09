@@ -5,12 +5,12 @@ const cueVolume = {
   'shield-break': .33, 'burst-bell': .46, 'boulder-bell': .40, 'overdrive-bell': .38, 'workshop-breach': .39,
   'elf-loss-1': .38, 'elf-loss-3': .38, 'elf-loss-4': .38,
   breach: .28, 'upgrade-chime': .38, 'banner-thaw': .22, 'captain-down': .33, loss: .42,
-  'imp-down': .15, 'brute-down': .26, 'pincer-down': .21, 'moth-down': .21,
-  'ace-down': .27, 'courier-down': .29, 'decoy-down': .16, 'lobber-down': .29, 'boss-down': .36,
+  'imp-down': 0, 'brute-down': .26, 'pincer-down': .21, 'moth-down': .21,
+  'ace-down': .321, 'courier-down': .345, 'decoy-down': .190, 'lobber-down': .345, 'boss-down': .36,
   'ui-confirm': .23, 'ui-select': .17, 'ui-soft': .15, 'ui-open': .17,
 };
 const minInterval = {
-  'imp-down': 500, 'brute-down': 350, 'pincer-down': 280, 'decoy-down': 200,
+  'brute-down': 8000, 'pincer-down': 280, 'decoy-down': 200,
   'ribbon-flutter': 1000, 'parcel-launch': 280, 'bomb-release': 380,
   'payload-thump': 150, 'elf-loss': 300, impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240,
 };
@@ -50,7 +50,7 @@ function syncMusic() {
   const track = clip(score);
   if (!track.paused) return;
   track.loop = true;
-  track.volume = .23;
+  track.volume = .258064;
   track.play().then(() => {
     if (shiftPlaying && soundOn) { blocked = false; updateButton(); }
   }).catch(error => {
@@ -145,7 +145,7 @@ export function finishAudio(win) {
   sting.play().catch(() => {});
 }
 export function cue(name) {
-  if (!soundOn) return;
+  if (!soundOn || cueVolume[name] === 0) return;
   const interval = minInterval[name];
   if (interval) {
     const now = performance.now();
