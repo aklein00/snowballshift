@@ -145,6 +145,10 @@ export function check(assert, voices) {
   start();
   assert.equal(count,1);assert.equal(enemies.length,70);
   assert.equal(new Set(enemies.map(e=>e.tint)).size,5);
+  function withRoll(roll,simulate) {
+    const random=Math.random;
+    try {Math.random=()=>roll;return simulate();} finally {Math.random=random;}
+  }
   function step(){update(1/60);particles.splice(0).forEach(p=>scene.remove(p.o))}
   assert.equal(gates.find(g => g.type === 'crate').hp, 60);
   recruit();
@@ -654,8 +658,8 @@ export function check(assert, voices) {
   assert.ok(moths.every(e=>Math.abs(e.o.position.x)<Math.abs(e.entryX)));
   elapsed=44;fieldPatrol();
   const ace=enemies.find(e=>e.kind==='ace');
-  movePatrol(ace,1.5);assert.ok(ace.o.position.x>3.8);
-  movePatrol(ace,3);assert.ok(ace.o.position.x< -3.8);
+  movePatrol(ace,.5);assert.ok(ace.o.position.x>1.9);
+  movePatrol(ace,.8);assert.ok(ace.o.position.x>3.8 && !ace.diveTarget);
   elapsed=54;fieldPatrol();
   const courier=enemies.find(e=>e.kind==='courier');
   while(count<20) recruit();
@@ -733,23 +737,43 @@ export function check(assert, voices) {
     movePatrol(moth,1/60);
     assert.ok(Math.abs(moth.o.rotation.z)<=.14);
   }
+  assert.equal(moth.hp,16);
+  for(let i=0;i<15;i++) hitMonster(enemies.indexOf(moth),0,{});
+  assert.equal(moth.hp,1);
   moth.o.position.set(0,2,9.8);shot=10;step();
   assert.equal(count,1);
   moth.o.position.z=14;advanceGame(.016);
-  assert.equal(hp,97);assert.equal(report.breaches,1);
+  assert.equal(hp,92);assert.equal(report.breaches,1);
 
-  start();for(let i=0;i<6;i++)recruit();
-  elapsed=44;nextPatrol=2;fieldPatrol();
-  const diver=enemies.find(e=>e.kind==='ace');
-  diver.o.position.z=1;movePatrol(diver,.016);
-  const locked=diver.diveTarget.clone();
-  team.position.x=xTarget=4;movePatrol(diver,.016);
-  assert.ok(diver.diveTarget.equals(locked));
-  team.position.x=xTarget=0;diver.o.position.z=locked.z;shot=10;
-  advanceGame(.016);
-  assert.ok(report.losses['Ace crash']>=2);
-  assert.ok(!enemies.includes(diver));
-  assert.equal(hp,100);
+  // Fly the real patrol from its entry position with the two timing extremes.
+  for(const [roll,delay,response] of [[0,1.4,'hold'],[.999,3.1982,'dodge'],[.5,2.3,'intercept']]) {
+    start();while(count<7)recruit();
+    while(gates.length)clearGate(0);
+    enemies.length=0;
+    elapsed=44;nextPatrol=2;nextShields=nextLobber=120;captainSpawned=true;
+    spawn=shot=gateTimer=flankTimer=20;
+    withRoll(roll,fieldPatrol);
+    const diver=enemies.find(e=>e.kind==='ace');
+    assert.ok(Math.abs(diver.diveAfter-delay)<.0001);
+    while(!diver.diveTarget && elapsed<48) step();
+    const committed=elapsed, target=diver.diveTarget.clone();
+    assert.ok(Math.abs(committed-44-delay)<.018 && diver.o.position.z<0);
+    assert.ok(target.z>=team.position.z);
+    assert.ok(report.events.filter(line=>line.includes('committed to a dive')).length===1);
+    if(response==='dodge') xTarget=5;
+    if(response==='intercept') hitMonster(enemies.indexOf(diver),0,{});
+    while(enemies.includes(diver) && elapsed<50) {
+      if(response==='intercept') hitMonster(enemies.indexOf(diver),0,{});
+      step();
+      assert.ok(diver.diveTarget.equals(target));
+    }
+    assert.ok(!enemies.includes(diver));
+    const crashed=report.events.some(e=>e.includes('Ace crashed'));
+    assert.equal(crashed,response!=='intercept');
+    if(crashed) assert.ok(Math.abs(elapsed-committed-1.35)<.018);
+    assert.equal((report.losses['Ace crash']||0)>=2,response==='hold');
+    assert.equal(hp,100);
+  }
 
   start();const bomber=enemy(0,3,'courier');dropFlybyBomb(bomber);
   const landing=parcels[0].target.clone();team.position.x=4;
@@ -800,7 +824,7 @@ export function check(assert, voices) {
     elapsed=2;enter(true,document);assert.equal(elapsed,2);
     enter(false,document);assert.equal(elapsed,2);
   }
-  const idle=run(false),active=run(true);
+  const idle=run(false),active=withRoll(.5,()=>run(true));
   assert.equal(idle.hp,0);assert.ok(active.hp>0 && active.bossDead,JSON.stringify(active));
   assert.ok(active.time<120 && active.time>=100);
   assert.ok(savedReport.includes('win at '+elapsed.toFixed(1)+'s'));

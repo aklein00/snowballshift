@@ -209,7 +209,7 @@ const types = {
   captain: {melee:true,stride:2.55,name:'Rime Captain', defeatCue:'captain-down', volleyArmor:true, hp:136, size:2.25, breach:18},
   lobber:  {name:'Parcel Lobber', defeatCue:'lobber-down', hp:22, size:2.2, breach:10},
   pincer:  {stride:3.0,name:'Frost Pincer', defeatCue:'pincer-down', volleyArmor:true, hp:16, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:9, size:1, breach:3},
+  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:16, size:1, breach:8},
   ace:     {name:'Bellwing Ace', defeatCue:'ace-down', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
   courier: {name:'Twin-Tail Courier', defeatCue:'courier-down', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', defeatCue:'decoy-down', flying:true, hp:1, size:.65, breach:0},
@@ -293,7 +293,10 @@ function enemy(x,z,kind='imp') {
       e.bar.appendChild(e.fill);
       healthLayer.appendChild(e.bar);
     }
-    if (kind==='ace') {e.gunTimer=.7;e.burstLeft=0;}
+    if (kind==='ace') {
+      e.gunTimer=.7;e.burstLeft=0;
+      e.diveAfter=1.4+Math.random()*1.8;
+    }
     if (kind==='moth') {e.evadeAfter=0;e.dodgeX=x;}
     if (kind === 'lobber') e.cooldown = 1.5;
     model.geometry=enemyPose(e,elapsed);
@@ -537,15 +540,18 @@ function aimAtCrew(blastRadius=0) {
 }
 function moveAce(e,dt) {
   const pos=e.o.position;
-  if (pos.z>=1 && !e.diveTarget) {
+  if (!e.diveTarget && !e.crossing && e.age>=e.diveAfter) {
     e.diveTarget=aimAtCrew(1.05);
     e.diveStart=pos.clone();
+    // A farther launch covers more ground in the same dodge window.
+    e.diveSpeed=(e.diveTarget.z-pos.z)/1.35;
+    report.event(elapsed,'Bellwing Ace committed to a dive');
   }
   if (e.diveTarget) {
     const distance=Math.max(.01,e.diveTarget.z-e.diveStart.z);
     const t=T.MathUtils.clamp((pos.z-e.diveStart.z)/distance,0,1);
     pos.x=T.MathUtils.lerp(e.diveStart.x,e.diveTarget.x,t);
-    pos.y=2.25*(1-t);
+    pos.y=e.diveStart.y*(1-t);
     e.steering.set(.4,Math.atan2(e.diveTarget.x-e.diveStart.x,e.diveTarget.z-e.diveStart.z),0);
     return;
   }
@@ -1270,7 +1276,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     if (e.cooldown <= 0) {launchParcel(e); e.cooldown = 3.8;}
   }
   if (e.kind==='moth' && e.o.position.z>=3) speed=9.5;
-  if (e.diveTarget) speed=11;
+  if (e.diveTarget) speed=e.diveSpeed;
   if (e.kind==='decoy') speed=8;
   const oldX=e.o.position.x,oldZ=e.o.position.z;
   if (types[e.kind].melee) {
