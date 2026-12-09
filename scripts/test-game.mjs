@@ -69,7 +69,7 @@ const santaFile=fs.readFileSync(new URL('../dist/art/models/santa-tailored.glb',
 const santaSource=(await new GLTFLoader().parseAsync(santaFile.buffer.slice(santaFile.byteOffset,santaFile.byteOffset+santaFile.byteLength),'')).scene;
 globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-batches.js'",JSON.stringify(new URL('dist/scene-batches.js',root).href)).replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
@@ -310,6 +310,31 @@ export function check(assert, voices) {
   assert.ok(team.children.every(elf=>elf.userData.shuffleDir===-1));
   upgradeCrew();
   assert.ok(team.children.every(elf=>feet(elf).length===8));
+  start();
+
+  // Inspect the actual submissions while the source layers are masked.
+  // Equal elf poses share uniforms; an elf crouching differently stays separate.
+  start();for(let i=0;i<5;i++) recruit();
+  for(const member of team.children) member.morphTargetInfluences.fill(0);
+  team.children[0].morphTargetInfluences[0]=.6;
+  const signs=gates.filter(g=>g.type==='crew').map(g=>g.sign);
+  assert.ok(signs.every(sign=>sign.material===signs[0].material));
+  const originalRender=renderer.render;
+  const verifyBatches=()=>{
+    const batches=scene.children.filter(o=>o.isInstancedMesh && o.visible);
+    const shared=batches.find(b=>b.material===signs[0].material);
+    assert.equal(shared.count,signs.length);
+    assert.equal(shared.renderOrder,2);
+    assert.equal(shared.material.stencilFunc,T.NotEqualStencilFunc);
+    assert.ok(signs.every(sign=>sign.layers.mask===0));
+    assert.ok(batches.some(b=>b.material===crewPaint && b.castShadow && b.morphTargetInfluences[0]===0));
+    assert.equal(team.children[0].layers.mask,1);
+  };
+  renderer.render=verifyBatches;
+  renderScene();
+  assert.ok(signs.every(sign=>sign.layers.mask===1));
+  freezeGates();renderScene();
+  renderer.render=originalRender;
   start();
 
   // Fire into a cluster after each earned upgrade, with two monsters in one file.

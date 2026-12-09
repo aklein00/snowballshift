@@ -29,6 +29,49 @@ function clip(name, voice = 0) {
   }
   return assets.get(key);
 }
+// Rapid, overlapping volleys share one decoded sample per weapon sound.
+// Music and occasional cues continue to reuse their cached media elements.
+let shotContext;
+const shotBuffers=new Map(), shotChannels=[];
+function enableShotAudio() {
+  if (!soundOn || !window.AudioContext) return;
+  try {
+    shotContext??=new window.AudioContext();
+    if (shotContext.state!=='running') shotContext.resume().catch(()=>{});
+  } catch { /* The media-element voices handle unavailable Web Audio. */ }
+}
+function stopBufferedShots() {
+  for(const channel of shotChannels) channel?.source?.stop();
+}
+function bufferedShot(name,voice,volume) {
+  if (shotContext?.state!=='running') return false;
+  if (!shotBuffers.has(name)) {
+    shotBuffers.set(name,null);
+    fetch(new URL('./audio/'+name+'.mp3',import.meta.url))
+      .then(response=>{if(!response.ok)throw Error('Shot audio unavailable');return response.arrayBuffer();})
+      .then(bytes=>shotContext.decodeAudioData(bytes))
+      .then(buffer=>shotBuffers.set(name,buffer)).catch(()=>{});
+  }
+  const buffer=shotBuffers.get(name);
+  if (!buffer) return false;
+  let channel=shotChannels[voice];
+  if (!channel) {
+    channel=shotChannels[voice]={gain:shotContext.createGain(),source:null};
+    channel.gain.connect(shotContext.destination);
+  }
+  channel.source?.stop();
+  const source=shotContext.createBufferSource();
+  source.buffer=buffer;
+  channel.source=source;
+  channel.gain.gain.value=volume;
+  source.connect(channel.gain);
+  source.onended=()=>{
+    source.disconnect();
+    if(channel.source===source)channel.source=null;
+  };
+  source.start();
+  return true;
+}
 let shiftPlaying = false;
 let resultSound = null;
 let soundButton;
@@ -99,6 +142,7 @@ export function openMenuAudio(button) {
   window.addEventListener('click', gesture);
   window.addEventListener('keydown', gesture);
   function suspend() {
+    stopBufferedShots();
     for (const audio of assets.values()) audio.pause();
     resultSound = null;
   }
@@ -114,7 +158,9 @@ export function soundEnabled(value) {
   soundOn = value;
   blocked = false;
   try { sessionStorage.setItem('snowy-sound', value ? 'on' : 'off'); } catch {}
+  if (soundOn && shiftPlaying) enableShotAudio();
   if (!soundOn) {
+    stopBufferedShots();
     for (const audio of assets.values()) audio.pause();
     resultSound = null;
   }
@@ -125,6 +171,7 @@ export function soundEnabled(value) {
 export function playing(value, restart = false) {
   resultSound?.pause();
   resultSound = null;
+  if (value) enableShotAudio();
   if (restart) {
     if(soundOn) clip('holiday-spark');
     const track = assets.get(score);
@@ -168,9 +215,10 @@ export function cue(name) {
 export function fireWeapon(upgrades, rapid) {
   if (!soundOn) return;
   const name = weaponShots[Math.min(upgrades, weaponShots.length - 1)];
-  const audio = clip(name, shotVoice);
+  const voice=shotVoice;
   shotVoice = (shotVoice + 1) % 3;
-  playClip(audio, rapid ? .21 : cueVolume.shot);
+  const volume=rapid ? .21 : cueVolume.shot;
+  if (!bufferedShot(name,voice,volume)) playClip(clip(name,voice),volume);
 }
 
 function playClip(audio, volume) {
