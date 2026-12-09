@@ -9,8 +9,31 @@ globalThis.Audio=class {
   pause(){this.paused=true}
 };
 import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
+import {actor,registerCrew} from '../dist/lantern.js';
 import {MeshoptDecoder} from '../dist/vendor/meshopt_decoder.module.js';
 import {exposures,heldPose,registerEnemyMotion,poseSequence} from '../dist/enemy-motion.js';
+const crewScenes=await Promise.all(['elf-foreman','red-elf'].map(async name=>{
+  const data=fs.readFileSync(new URL('../dist/art/models/'+name+'.glb',import.meta.url));
+  return (await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
+}));
+registerCrew(...crewScenes);
+for (const kind of ['foreman','loader']) {
+  const geometry=actor(kind).geometry;
+  const pos=geometry.attributes.position;
+  const poses=geometry.morphAttributes.position.slice(1);
+  assert.equal(poses.length,8);
+  const soles=[-1,1].map(sign=>{
+    for (let i=0;i<pos.count;i++) if (pos.getY(i)<.02 && sign*pos.getX(i)>0) return i;
+    throw Error('Missing boot on '+kind);
+  });
+  for (const pose of poses) {
+    assert.ok(soles.some(i=>Math.abs(pose.getY(i))<1e-6));
+    for(let i=0;i<pos.count;i++) if (pos.getY(i)>1.32)
+      assert.ok(pose.getX(i)===0 && pose.getY(i)===0 && pose.getZ(i)===0);
+  }
+  assert.ok(poses[1].getY(soles[0])>.12 && poses[1].getX(soles[0])<0);
+  assert.ok(poses[6].getY(soles[1])>.12 && poses[6].getX(soles[1])>0);
+}
 const packed=fs.readFileSync(new URL('../dist/art/models/enemy-motion.glb',import.meta.url));
 const guide=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
   packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength),'');
@@ -28,7 +51,7 @@ for (const [kind,sequence] of Object.entries(exposures)) {
   }
 }
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group()})');
 s+=`
@@ -165,6 +188,24 @@ export function check(assert, voices) {
   assert.equal(count,2);
   hitCrew(team.position,.01,.01,'test',false,1);
   assert.ok(particles.some(p=>p.o.isSprite && p.life<=.15));
+  start();
+
+  // Keyboard and drag use actual bridge displacement. A direction change
+  // reverses each elf's current phase, and a held key at the rail is idle.
+  while(count<25) recruit();
+  keys.d=true;step();step();
+  const feet=elf=>elf.morphTargetInfluences.slice(1);
+  assert.ok(new Set(team.children.map(elf=>feet(elf).findIndex(w=>w>0))).size>=6);
+  const front=team.children[0],phase=front.userData.shufflePhase;
+  keys.d=false;keys.a=true;step();
+  assert.ok(front.userData.shufflePhase<phase);
+  keys.a=false;keys.d=true;team.position.x=xTarget=5.5;
+  for(let i=0;i<12;i++) step();
+  assert.ok(team.children.every(elf=>feet(elf).every(w=>w===0)));
+  keys.d=false;xTarget=-2;step();
+  assert.ok(team.children.every(elf=>elf.userData.shuffleDir===-1));
+  upgradeCrew();
+  assert.ok(team.children.every(elf=>feet(elf).length===8));
   start();
 
   // Fire into a cluster after each earned upgrade, with two monsters in one file.

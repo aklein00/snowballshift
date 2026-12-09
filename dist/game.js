@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.js';
 import {cue,fireWeapon,playing,soundEnabled,soundOn} from './audio.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
+import { shuffleFeet } from './crew-shuffle.js';
 import { enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
 const $=id=>document.getElementById(id),stage=$('stage');
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
@@ -56,7 +57,8 @@ function elf(slot) {
   model.position.set(columns[slot % 5] * .67, 0, Math.floor(slot / 5) * .7);
   model.userData.slot = slot;
   model.userData.spawned = elapsed;
-  model.userData.phase = (slot * 2.39996) % (2*Math.PI);
+  model.userData.shuffleOffset=(slot*.381966)%1;
+  model.userData.shuffleRate=.96+.02*((slot*3)%5);
   model.userData.flinch = 0;
   // The foreman's square muzzle is higher than the loader's barrel.
   model.userData.shotHeight = kind === 'foreman' ? 1.44 : 1.12;
@@ -984,17 +986,17 @@ function poseCrew(dt, crewVx) {
   for (const elf of team.children) {
     const m=elf.userData;
     const age=elapsed-m.spawned;
-    const stride=Math.sin(elapsed*(9+.2*(m.slot%4))+m.phase);
+    shuffleFeet(elf,dt,crewVx);
     const moving=Math.abs(crewVx)/15;
     const hop=T.MathUtils.clamp(age/.28,0,1);
     const settle=Math.max(0,1-Math.abs(age-.29)/.09);
-    elf.position.y=.29*4*hop*(1-hop)+.035*Math.abs(stride)*moving;
+    elf.position.y=.29*4*hop*(1-hop);
     const recoil=Math.max(0,1-Math.abs(elapsed-lastVolley-.025-.007*(m.slot%4))/.065);
     const depth=[.85,.2,.6,.35][m.slot%4];
-    elf.morphTargetInfluences[0]=Math.min(1,settle*.55 + depth*(.46*recoil + moving*(.28+.22*stride)));
+    elf.morphTargetInfluences[0]=Math.min(1,settle*.55 + depth*(.46*recoil + moving*.23));
     elf.rotation.order='YXZ';
     elf.rotation.x=-.2*m.flinch*(m.awayZ||0);
-    elf.rotation.z=.19*m.flinch*(m.awayX||0) + .025*stride*moving;
+    elf.rotation.z=.19*m.flinch*(m.awayX||0);
     m.flinch=Math.max(0,m.flinch-dt/.065);
   }
 }

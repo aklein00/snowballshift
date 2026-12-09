@@ -2,16 +2,18 @@ import * as T from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
 import { registerEnemyMotion, poseSequence } from './enemy-motion.js';
+import { collectLeg, addCrewPoses } from './crew-shuffle.js';
 import { buildModel } from './models.js';
 
 // Bake the concept models once so an entire character uses one draw call.
-export function bake(group) {
+export function bake(group,onPart) {
   group.updateMatrixWorld(true);
   const position = [], normal = [], color = [];
   group.traverse(part => {
     if (!part.isMesh) return;
     const geometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
     geometry.applyMatrix4(part.matrixWorld);
+    onPart?.(part,geometry,position.length/3);
     position.push(...geometry.attributes.position.array);
     normal.push(...geometry.attributes.normal.array);
     const tint = part.material.color;
@@ -25,27 +27,20 @@ export function bake(group) {
   return geometry;
 }
 
-// Both crew assets are static meshes. A foot-anchored crouch folds the knees
-// forward and settles the hips back, keeping the pack and blaster with the torso.
 function crewGeometry(group) {
-  const geometry = bake(group);
-  const vertices = geometry.attributes.position;
-  const offsets = new Float32Array(vertices.count * 3);
-  for (let i = 0; i < vertices.count; i++) {
-    const y = vertices.getY(i);
-    const hips = T.MathUtils.smoothstep(y,.14,1.2);
-    const knee = T.MathUtils.smoothstep(y,.12,.58) * (1-T.MathUtils.smoothstep(y,.58,1.18));
-    offsets[3*i+1] = -.26 * hips;
-    offsets[3*i+2] = .19 * knee - .13 * hips + .08 * T.MathUtils.smoothstep(y,1.2,2.1);
-  }
-  geometry.morphTargetsRelative = true;
-  geometry.morphAttributes.position = [new T.Float32BufferAttribute(offsets,3)];
+  const legs=[];
+  const geometry=bake(group,(part,shape,start)=>collectLeg(legs,part,shape,start));
+  addCrewPoses(geometry,legs);
   return geometry;
 }
 
 const paint = new T.MeshStandardMaterial({vertexColors:true, roughness:1});
 const models = new Map();
 const loadedModels = new Map();
+export function registerCrew(foreman,loader) {
+  loadedModels.set('foreman',crewGeometry(foreman));
+  loadedModels.set('loader',crewGeometry(loader));
+}
 export function actor(kind,tier=1) {
   const clip = poseSequence(kind);
   if (clip) return new T.Mesh(clip.poses[0].geometry,paint);
@@ -119,8 +114,7 @@ export async function lanternBridge(scene, renderer) {
     loader.loadAsync(new URL('./art/models/enemy-motion.glb',import.meta.url).href)
   ]);
   registerEnemyMotion(enemyMotion.scene);
-  loadedModels.set('foreman', crewGeometry(foreman.scene));
-  loadedModels.set('loader', crewGeometry(snowLoader.scene));
+  registerCrew(foreman.scene,snowLoader.scene);
   const landscape = file.scene.getObjectByName('Landscape');
   landscape.position.set(0,-.055,bridgeOffsetZ);
   file.scene.traverse(part => {
