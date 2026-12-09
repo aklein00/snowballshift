@@ -106,7 +106,7 @@ function reviewLighting(texture) {
 export async function lanternBridge(scene, renderer) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new T.TextureLoader();
-  const [file, valley, lighting, foreman, snowLoader, enemyMotion, tailoredSanta, weaponArt] = await Promise.all([
+  const [file, valley, lighting, foreman, snowLoader, enemyMotion, tailoredSanta, weaponArt, bossCollapse] = await Promise.all([
     loader.loadAsync(new URL('./art/models/lantern-environment.glb',import.meta.url).href),
     textures.loadAsync(new URL('./art/winter-valley.webp',import.meta.url).href),
     textures.loadAsync(new URL('./art/dispatch-lighting.webp',import.meta.url).href),
@@ -114,7 +114,8 @@ export async function lanternBridge(scene, renderer) {
     loader.loadAsync(new URL('./art/models/red-elf.glb',import.meta.url).href),
     loader.loadAsync(new URL('./art/models/enemy-motion.glb',import.meta.url).href),
     loader.loadAsync(new URL('./art/models/santa-tailored.glb',import.meta.url).href),
-    new T.ImageLoader().loadAsync(new URL('./art/upgrade-catalog.webp',import.meta.url).href)
+    new T.ImageLoader().loadAsync(new URL('./art/upgrade-catalog.webp',import.meta.url).href),
+    loader.loadAsync(new URL('./art/models/snowboss-collapse.glb',import.meta.url).href)
   ]);
   registerEnemyMotion(enemyMotion.scene);
   registerCrew(foreman.scene,snowLoader.scene);
@@ -162,5 +163,5 @@ export async function lanternBridge(scene, renderer) {
     scene.add(light);
   }
   const santa = createWatchtowerSanta(scene,tailoredSanta.scene,bake);
-  return {crew:file.scene.getObjectByName('CrewPortal'),crate:file.scene.getObjectByName('SupplyPortal'),santa,weaponArt};
+  return {crew:file.scene.getObjectByName('CrewPortal'),crate:file.scene.getObjectByName('SupplyPortal'),santa,weaponArt,bossCollapse};
 }

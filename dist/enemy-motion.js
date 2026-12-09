@@ -22,6 +22,7 @@ export function registerEnemyMotion(scene) {
     const poses = sequence.map(([frame, hold]) => {
       const mesh = scene.getObjectByName(kind+'_'+frame);
       if (!mesh?.geometry.hasAttribute('color')) throw Error('Missing enemy pose '+kind+' '+frame);
+      if(kind==='boss' || kind==='bossWalk')mesh.geometry.userData.collapseEntry={clip:kind,time:frame/24};
       end += hold;
       return {geometry:mesh.geometry, end:end/24};
     });

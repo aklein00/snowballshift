@@ -126,6 +126,7 @@ export function playing(value, restart = false) {
   resultSound?.pause();
   resultSound = null;
   if (restart) {
+    if(soundOn) clip('holiday-spark');
     const track = assets.get(score);
     if (track) track.currentTime = 0;
     lastPlayed.clear();
@@ -134,15 +135,16 @@ export function playing(value, restart = false) {
   syncMusic();
 }
 
-export function finishAudio(win) {
+export function finishAudio(win, cueIn=0) {
   shiftPlaying = false;
   syncMusic();
   if (!soundOn || document.hidden) return;
   const sting = clip(win ? 'holiday-spark' : 'loss');
   resultSound = sting;
-  sting.currentTime = 0;
+  sting.currentTime = cueIn;
   sting.volume = win ? .46 : cueVolume.loss;
   sting.play().catch(() => {});
+  return sting;
 }
 export function cue(name) {
   if (!soundOn) return;

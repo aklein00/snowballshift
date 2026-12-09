@@ -1,3 +1,4 @@
+import {createVictoryFinale,bellLeadIn,resultsTime} from './victory-finale.js';
 import * as T from './vendor/three.module.js';
 import {cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
 import { RunReport } from './run-report.js';
@@ -11,6 +12,7 @@ const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(39,1,.1,420);
 positionBridgeCamera(camera);
+const victory=createVictoryFinale(scene,camera);
 const startButton = $('start');
 const startCaption = startButton.innerHTML;
 startButton.disabled = true;
@@ -216,7 +218,7 @@ const types = {
 function syncCrowd() {
   for (const batch of crowd.values()) batch.count=0;
   for (const e of enemies) {
-    if (e.kind !== 'imp') continue;
+    if (e.kind !== 'imp' || !e.o.visible) continue;
     const batch=crowd.get(enemyPose(e,elapsed));
     e.o.updateMatrix();
     batch.setMatrixAt(batch.count,e.o.matrix);
@@ -786,6 +788,7 @@ function updateDrops(dt) {
       Math.abs(pos.x-team.position.x-elf.position.x)<.8 &&
       Math.abs(pos.z-team.position.z-elf.position.z)<.78);
     if (caught) collectDrop(d.kind);
+    if(state!=='playing')return;
     if (caught || pos.z>14) {scene.remove(d.o); drops.splice(i,1);}
   }
   for (let i=boulders.length-1;i>=0;i--) {
@@ -796,6 +799,7 @@ function updateDrops(dt) {
       if (b.hit.has(e) || Math.abs(e.o.position.x-pos.x)>1.1+e.s*.55 ||
           Math.abs(e.o.position.z-pos.z)>1.1+e.s*.6) continue;
       b.hit.add(e); damageMonster(j,8);
+      if(state!=='playing')return;
     }
     if (pos.z< -43) {scene.remove(b.o); boulders.splice(i,1);}
   }
@@ -871,8 +875,44 @@ function gate(x,z,type) {
 }
 function clearGate(i){const g=gates[i];disposeLabel(g.sign);scene.remove(g.o);gates.splice(i,1)}
 function hud(){$('health').textContent=hp+'%';$('threat').textContent=enemies.length;$('kills').textContent=kills;$('time').textContent=Math.max(0,Math.ceil(SHIFT_SECONDS-elapsed))+'s';$('progress').style.width=Math.min(100,elapsed/SHIFT_SECONDS*100)+'%';$('wave').textContent=elapsed<WAVE_SECONDS?'01 / 03 · LANTERN SHIFT':elapsed<2*WAVE_SECONDS?'02 / 03 · FLURRY FURY':'03 / 03 · THE BIG FREEZE'}
-function finish(win){fissure.mesh.visible=false;state='ended';portals.santa.react(win?'win':'lose');protectedUntil=0;showContactGrace();outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}$('best').textContent=best;$('overlay').hidden=false;$('overlay').querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';$('overlay').querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';$('overlay').querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;$('start').innerHTML='Another shift <span>↻</span>';$('overlay').querySelector('small').textContent='Press Enter to play again';$('start').focus({preventScroll:true});finishAudio(win)}
-function start(){fissure.mesh.visible=false;portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
+function revealResult(){
+  state='ended';
+  $('overlay').hidden=false;
+  $('start').focus({preventScroll:true});
+}
+function finish(win,defeatedBoss){
+  if(state!=='playing')return;
+  state=win?'celebrating':'ended';
+  fissure.mesh.visible=false;protectedUntil=0;showContactGrace();
+  outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';
+  const score=kills*10+count*5+(upgrades+1)*20+(win?500:0);
+  if(score>best){best=score;try{localStorage.setItem('snowball-best',best)}catch{}}
+  $('best').textContent=best;
+  const overlay=$('overlay');
+  overlay.querySelector('.badge').textContent=win?'WORKSHOP SAVED':'SHIFT CUT SHORT';
+  overlay.querySelector('h2').innerHTML=win?'Sleigh shift.<br>Well played.':'Snowed<br>under.';
+  overlay.querySelector('p').innerHTML=`${kills} monsters melted · ${score} points<br>${win?'Christmas is back in business.':count===0?'Your last elf fell.':hp===0?'The workshop was overrun.':'The Snowboss survived.'}`;
+  $('start').innerHTML='Another shift <span>↻</span>';
+  overlay.querySelector('small').textContent='Press Enter to play again';
+  portals.santa.react(win?'win':'lose');
+  const track=finishAudio(win,win?bellLeadIn:0);
+  if(win){
+    stage.className='victory';
+    for(const e of enemies)e.o.visible=false;
+    for(const g of gates)g.o.visible=false;
+    for(const items of [drops,boulders,flankShots,aceRounds,pulses])
+      for(const item of items)item.o.visible=false;
+    while(parcels.length)removeParcel(parcels.length-1);
+    for(const elf of team.children){elf.morphTargetInfluences.fill(0);elf.rotation.x=elf.rotation.z=0;}
+    victory.begin(defeatedBoss,team.position,track,portals.bossCollapse);
+  }else revealResult();
+  hud();
+}
+function advanceVictory(dt){
+  const age=victory.update(dt,()=>cue('payload-thump'));
+  if(state==='celebrating' && age>=resultsTime)revealResult();
+}
+function start(){stage.className='';victory.reset();fissure.mesh.visible=false;portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
@@ -952,17 +992,20 @@ function popEnemy(i) {
   if (e.kind!=='imp' && e.kind!=='decoy') report.encounter(types[e.kind].name,elapsed-e.enteredAt,false);
   e.bar?.remove();
   const finalBoss = e.kind === 'boss';
-  burst(e.o.position.x,e.o.position.z,0xd8faff,finalBoss ? 25 : 3);
+  if(!finalBoss)burst(e.o.position.x,e.o.position.z,0xd8faff,3);
   if (finalBoss) {bossDead=true;fissure.mesh.visible=false;}
   cue(types[e.kind].defeatCue);
   if (e.kind === 'captain') portals.santa.react('good');
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
-  scene.remove(e.o); enemies.splice(i,1);
+  if(!finalBoss)scene.remove(e.o);
+  enemies.splice(i,1);
   if (e.kind==='decoy') return;
   kills += finalBoss ? 20 : 1;
   report.down++;
+  if(finalBoss)finish(true,e.o);
 }
 function damageMonster(index, damage=1, volley) {
+  if(state!=='playing')return;
   const monster = enemies[index];
   if (volley && monster.hitVolleys) {
     if (monster.hitVolleys.has(volley)) damage *= .5;
@@ -1049,10 +1092,11 @@ function advanceBullet(bullet, dt) {
   return pos.z < -21;
 }
 function update(dt) {
+  if(state!=='playing')return;
   dt = Math.min(dt,SHIFT_SECONDS-elapsed);
   advanceGame(dt);
   report.sample(elapsed,dt,enemies.some(e => e.o.position.z >= team.position.z - 6),count,upgrades,hp);
-  if (state === 'ended') {
+  if (state === 'ended' || state === 'celebrating') {
     savedReport = currentReport();
     try { localStorage.setItem('snowy-shift-last-run',savedReport); } catch {}
   }
@@ -1178,6 +1222,7 @@ if (frozenUntil && elapsed >= frozenUntil) {
   report.event(elapsed,'Recruit banners thawed');
 }
 updateDrops(dt);
+if(state!=='playing')return;
 for(let i=gates.length-1;i>=0;i--) {
   const g=gates[i];
   if (g.type==='crew' && g.ice.visible) continue;
@@ -1195,6 +1240,7 @@ for (let i = bullets.length - 1; i >= 0; i--) {
   if (advanceBullet(bullets[i], dt)) {
     bullets.splice(i, 1);
   }
+  if(state!=='playing')return;
 }
 // Resolve projectile hits first so a last-moment clear can save the crew.
 for (const g of gates) {
@@ -1280,7 +1326,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   }
 }
 poseCrew(dt,crewVx);
-hud();if(elapsed>=SHIFT_SECONDS)finish(bossDead&&hp>0)}
+hud();if(elapsed>=SHIFT_SECONDS)finish(false)}
 let last=performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1305,8 +1351,9 @@ function frame(now) {
       if(p.life<=0) {p.o.removeFromParent();particles.splice(i,1);}
     }
   }
+  if(outcome==='win' && !document.hidden)advanceVictory(Math.min(milliseconds/1000,.15));
   syncCrowd();
-  syncPellets(bullets);
+  syncPellets(outcome==='win'?[]:bullets);
   syncDebris(particles);
   renderer.render(scene,camera);
   positionHealthBars();
