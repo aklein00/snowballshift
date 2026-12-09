@@ -1,9 +1,256 @@
 import * as T from './vendor/three.module.js';
-import {assets,buildModel} from './models.js';
-import {GLTFExporter} from './vendor/GLTFExporter.js';
-const $=id=>document.getElementById(id),canvas=$('modelCanvas');const renderer=new T.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0x263c3d);const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,100);scene.add(new T.HemisphereLight(0xf4ffff,0x263c35,2.6));const sun=new T.DirectionalLight(0xffe4bb,3);sun.position.set(-4,9,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8});scene.add(sun);const fill=new T.DirectionalLight(0xa4dcff,1.5);fill.position.set(5,3,-5);scene.add(fill);const ground=new T.Mesh(new T.PlaneGeometry(100,100),new T.MeshStandardMaterial({color:0x263c3d,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.42;ground.receiveShadow=true;scene.add(ground);let model,selected=new URLSearchParams(location.search).get('model')==='tower'?'tower':'foreman',spin=true,distance=6,targetY=1.3,drag=false,lastX=0;
-function position(){camera.position.set(0,targetY+distance*.22,distance);camera.lookAt(0,targetY,0)}function select(id){if(model)scene.remove(model);selected=id;model=buildModel(id);scene.add(model);const box=new T.Box3().setFromObject(model),size=box.getSize(new T.Vector3());targetY=(box.max.y+box.min.y)/2;distance=Math.max(size.y*2.4,size.x*1.65,size.z*1.6);model.rotation.y=-.45;position();const a=assets.find(a=>a[0]===id);$('modelName').textContent=a[1];$('modelDescription').textContent=a[2];$('exportStatus').textContent='';document.querySelectorAll('.asset-list button').forEach(b=>{b.classList.toggle('active',b.dataset.id===id);b.setAttribute('aria-pressed',b.dataset.id===id?'true':'false')})}
-for(const [id,name] of assets){const b=document.createElement('button');b.textContent=name;b.dataset.id=id;b.onclick=()=>select(id);$('assetList').appendChild(b)}select(selected);
-$('turn').onclick=()=>{spin=!spin;$('turn').textContent=spin?'Pause rotation':'Rotate model'};$('front').onclick=()=>{spin=false;$('turn').textContent='Rotate model';model.rotation.y=0;position()};canvas.onpointerdown=e=>{drag=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(drag){model.rotation.y+=(e.clientX-lastX)*.012;lastX=e.clientX}};canvas.onpointerup=canvas.onpointercancel=()=>drag=false;canvas.addEventListener('wheel',e=>{e.preventDefault();distance=T.MathUtils.clamp(distance*(e.deltaY>0?1.08:.92),2,35);position()},{passive:false});
-$('export').onclick=async()=>{const button=$('export');button.disabled=true;$('exportStatus').textContent='Preparing model…';try{const copy=model.clone();copy.rotation.y=0;const data=await new GLTFExporter().parseAsync(copy,{binary:true});const url=URL.createObjectURL(new Blob([data],{type:'model/gltf-binary'}));const a=document.createElement('a');a.href=url;a.download='SnowyShift_'+selected+'_study.glb';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);$('exportStatus').textContent='Model exported. Static blockout with materials.'}catch(e){$('exportStatus').textContent='Export failed. Please try again.'}finally{button.disabled=false}};
-new ResizeObserver(()=>{renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);camera.aspect=canvas.clientWidth/canvas.clientHeight;camera.updateProjectionMatrix()}).observe(canvas);let last=performance.now();function frame(now){requestAnimationFrame(frame);if(spin&&!drag)model.rotation.y+=Math.min(.05,(now-last)/1000)*.25;last=now;renderer.render(scene,camera)}requestAnimationFrame(frame);
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+const models = {
+  foreman: ['Elf Foreman', 'Ground crew · snowball launcher', 'elf-foreman.glb'],
+  loader: ['Snow Loader', 'Ground crew · timber snow pack', 'red-elf.glb'],
+  santa: ['Santa Claus', 'Watchtower commander · tailored crimson coat', 'santa-tailored.glb'],
+  imp: ['Snow Imp', 'Wiry limbs and squared antlers'],
+  shield: ['Ice Shield Brute', 'Armored advance · brass-framed shield'],
+  unshielded: ['Exposed Ice Core', 'Shield gone · body armor intact'],
+  captain: ['Rime Captain', 'Six legs · crescent claws'],
+  lobber: ['Parcel Lobber', 'Tracked vehicle · brass scoop'],
+  boss: ['Abominable Snowboss', 'Final wave · ivory cuffs and hooked hands'],
+  pincer: ['Frost Pincer', 'Bridge patrol · stepped ice jaws'],
+  moth: ['Ribbon Moth', 'Air patrol · gold-edged ribbons'],
+  ace: ['Bellwing Ace', 'Strafing biplane · flared brass bell'],
+  courier: ['Twin-Tail Courier', 'Heavy bomber · twin booms'],
+  bridge: ['Dispatch bridge', 'Original environment blockout', 'bridge.glb'],
+  tower: ['Santa’s watchtower', 'Original environment blockout', 'tower.glb'],
+  workshop: ['Workshop gate', 'Original environment blockout', 'workshop.glb'],
+};
+
+const $ = id => document.getElementById(id);
+const canvas = $('modelCanvas');
+const list = $('assetList');
+const status = $('exportStatus');
+const turn = $('turn');
+const front = $('front');
+const download = $('export');
+const modelRoot = 'art/models/';
+const rosterFile = 'enemy-roster.glb';
+const scenes = new Map();
+const loader = new GLTFLoader();
+
+const scene = new T.Scene();
+const camera = new T.PerspectiveCamera(35, 1, .1, 150);
+const pivot = new T.Group();
+const ground = new T.Mesh(
+  new T.PlaneGeometry(200, 200),
+  new T.MeshStandardMaterial({ color: 0x263c3d, roughness: 1 }),
+);
+scene.add(pivot, ground, new T.HemisphereLight(0xf4ffff, 0x263c35, 2.1));
+ground.rotation.x = -Math.PI / 2;
+for (const [color, intensity, x, y, z] of [[0xffe4bb, 2.8, -4, 9, 7], [0xa4dcff, 1.5, 5, 3, -5]]) {
+  const light = new T.DirectionalLight(color, intensity);
+  light.position.set(x, y, z);
+  scene.add(light);
+}
+
+const query = new URLSearchParams(location.search).get('model');
+let selected = Object.hasOwn(models, query) ? query : 'foreman';
+let spin = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let model, renderer, distance, fitDistance, radius, activePointer;
+let lastX = 0;
+let selection = 0;
+let lastFrame = 0;
+let frameId = 0;
+
+function positionCamera() {
+  camera.position.set(0, distance * .16, distance);
+  camera.lookAt(0, 0, 0);
+}
+
+function resize() {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (!width || !height) return;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  if (!model) return;
+  const verticalHalfAngle = T.MathUtils.degToRad(camera.fov / 2);
+  const halfAngle = Math.atan(Math.tan(verticalHalfAngle) * Math.min(1, camera.aspect));
+  const zoom = fitDistance ? distance / fitDistance : 1;
+  fitDistance = Math.max(1, radius / Math.sin(halfAngle) * 1.1);
+  distance = fitDistance * zoom;
+  camera.far = Math.max(150, fitDistance * 5);
+  camera.updateProjectionMatrix();
+  positionCamera();
+}
+
+async function getModel(id, file) {
+  const key = file ?? rosterFile;
+  if (!scenes.has(key)) {
+    scenes.set(key, loader.loadAsync(modelRoot + key).catch(error => {
+      scenes.delete(key);
+      throw error;
+    }));
+  }
+  const { scene: source } = await scenes.get(key);
+  const object = file ? source : source.getObjectByName(id);
+  if (!object) throw new Error('Missing model in the enemy roster');
+  return object.clone();
+}
+
+function updateRotationLabel() {
+  turn.textContent = spin ? 'Pause rotation' : 'Rotate model';
+}
+
+async function select(id) {
+  const request = ++selection;
+  const [name, description, file] = models[id];
+  selected = id;
+  model = null;
+  pivot.clear();
+  $('modelName').textContent = name;
+  $('modelDescription').textContent = description;
+  status.textContent = 'Loading model…';
+  turn.disabled = front.disabled = true;
+  download.disabled = !file;
+  for (const button of list.children) {
+    const active = button.dataset.id === id;
+    button.setAttribute('aria-pressed', String(active));
+    if (active && list.scrollWidth > list.clientWidth) {
+      const left = button.getBoundingClientRect().left - list.getBoundingClientRect().left;
+      if (left < 0 || left + button.offsetWidth > list.clientWidth) {
+        list.scrollLeft += left - (list.clientWidth - button.offsetWidth) / 2;
+      }
+    }
+  }
+
+  try {
+    const object = await getModel(id, file);
+    if (request !== selection) return;
+    const box = new T.Box3().setFromObject(object);
+    const center = box.getCenter(new T.Vector3());
+    radius = box.getBoundingSphere(new T.Sphere()).radius;
+    ground.position.y = box.min.y - center.y - .015;
+    object.position.sub(center);
+    pivot.rotation.y = -.45;
+    pivot.add(object);
+    model = object;
+    fitDistance = 0;
+    if (renderer) resize();
+    if (renderer) turn.disabled = front.disabled = false;
+    download.disabled = false;
+    status.textContent = renderer ? '' : '3D preview is unavailable. You can still download the model.';
+  } catch {
+    if (request === selection) status.textContent = 'Could not load this model. Select it to try again.';
+  }
+}
+
+for (const [id, [name]] of Object.entries(models)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.id = id;
+  button.textContent = name;
+  button.setAttribute('aria-pressed', String(id === selected));
+  button.addEventListener('click', () => select(id));
+  list.appendChild(button);
+}
+turn.disabled = front.disabled = download.disabled = true;
+updateRotationLabel();
+turn.addEventListener('click', () => {
+  spin = !spin;
+  updateRotationLabel();
+});
+front.addEventListener('click', () => {
+  spin = false;
+  pivot.rotation.y = 0;
+  updateRotationLabel();
+});
+
+function rotate(angle) {
+  spin = false;
+  pivot.rotation.y += angle;
+  updateRotationLabel();
+}
+
+canvas.addEventListener('pointerdown', event => {
+  if (!model || activePointer !== undefined) return;
+  activePointer = event.pointerId;
+  lastX = event.clientX;
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', event => {
+  if (event.pointerId !== activePointer) return;
+  const offset = event.clientX - lastX;
+  if (offset) rotate(offset * .012);
+  lastX = event.clientX;
+});
+canvas.addEventListener('lostpointercapture', () => { activePointer = undefined; });
+canvas.addEventListener('keydown', event => {
+  if (!model || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  rotate(event.key === 'ArrowLeft' ? -.15 : .15);
+});
+canvas.addEventListener('wheel', event => {
+  if (!model || document.activeElement !== canvas) return;
+  event.preventDefault();
+  distance = T.MathUtils.clamp(distance * (event.deltaY > 0 ? 1.08 : .92), fitDistance * .48, fitDistance * 3.5);
+  positionCamera();
+}, { passive: false });
+
+function save(url, filename) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+}
+
+download.addEventListener('click', async () => {
+  const id = selected;
+  const file = models[id][2];
+  if (file) {
+    save(modelRoot + file, file);
+    return;
+  }
+  if (!model) return;
+  const request = selection;
+  download.disabled = true;
+  status.textContent = 'Preparing model…';
+  try {
+    const { GLTFExporter } = await import('./vendor/GLTFExporter.js');
+    const object = await getModel(id);
+    const data = await new GLTFExporter().parseAsync(object, { binary: true });
+    const url = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
+    save(url, 'snowy-shift-' + id + '.glb');
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    if (selection === request) status.textContent = 'Model downloaded.';
+  } catch {
+    if (selection === request) status.textContent = 'Could not export this model. Try downloading it again.';
+  } finally {
+    if (selection === request) download.disabled = false;
+  }
+});
+
+function frame(now) {
+  if (spin && model && activePointer === undefined && lastFrame) {
+    pivot.rotation.y += Math.min(.05, (now - lastFrame) / 1000) * .28;
+  }
+  lastFrame = now;
+  renderer.render(scene, camera);
+  frameId = requestAnimationFrame(frame);
+}
+
+let initialized = false;
+new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) {
+    cancelAnimationFrame(frameId);
+    frameId = lastFrame = 0;
+    return;
+  }
+  if (!initialized) {
+    initialized = true;
+    try {
+      renderer = new T.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setClearColor(0x263c3d);
+      new ResizeObserver(resize).observe(canvas);
+    } catch {
+      $('viewerHelp').hidden = true;
+    }
+    select(selected);
+  }
+  if (renderer && !frameId) frameId = requestAnimationFrame(frame);
+}).observe(canvas);
