@@ -39,9 +39,10 @@ export function iceFissure() {
   mesh.visible=false;
   const crystal=new T.ConeGeometry(.5,1,5,1);
   crystal.translate(0,.5,0);
+  // Ten three-piece columns at the front plus two five-pair trails.
   const ridge=new T.InstancedMesh(crystal,new T.MeshStandardMaterial({
     flatShading:true,roughness:.78,emissive:0x0c2033
-  }),36);
+  }),50);
   const sparks=new T.InstancedMesh(new T.OctahedronGeometry(.5),
     new T.MeshBasicMaterial({toneMapped:false}),56);
   const glowTexture=document.createElement('canvas');
@@ -109,6 +110,15 @@ export function iceFissure() {
         place(sparks,0x87dfff,x-offset*2,.47,z,.112,.645,.117,-side*.65,i);
       }
     }
+    // Two short ridges linger in the wake of the smash. Their positions
+    // and lifetime match the two contact zones on the bridge.
+    for (const lane of iceWake(handX,edgeX)) {
+      for(let i=0;i<5;i++) {
+        const z=9.6+i*.8;
+        place(ridge,0x366789,lane,.04,z,.88,.26,1.04,0,i);
+        place(ridge,0xbcefff,lane,.08,z,.57,.54+.12*(i%3),.66,i%2?.31:-.31,i);
+      }
+    }
     // A stepped spray marks the fist contact and travels with the leading edge.
     for(let i=0;i<16;i++) {
       const flight=((tick+i*3)%8)/8;
@@ -130,4 +140,10 @@ export function iceFissure() {
     mesh.visible=true;
   }
   return {mesh,draw};
+}
+
+export function iceWake(lane,edge) {
+  const distance=Math.abs(lane-edge);
+  if(distance<.65)return [];
+  return distance<3.3 ? [lane] : [lane,lane*.32];
 }
