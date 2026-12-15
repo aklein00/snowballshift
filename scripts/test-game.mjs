@@ -777,7 +777,8 @@ export function check(assert, voices) {
   // Follow both scheduled paths all the way to the elves. The crew moves
   // into the gap after entry, so a homing cutter would fail this check.
   for(const [patrol,crewX,expectedSide] of [[0,0,1],[4,0,-1],[4,5.5,-1],[8,-5.5,1]]) {
-    start();while(count<25)recruit();
+    withRoll(.5,start);while(count<25)recruit();
+    encounters.slots.length=0; // Isolate the two Pincers in this lane test.
     while(gates.length)clearGate(0);
     enemies.length=0;
     spawn=shot=gateTimer=flankTimer=30;
@@ -867,7 +868,7 @@ export function check(assert, voices) {
   assert.equal(report.losses['Ace gun'],1);
   recruit();assert.equal(team.children[1].userData.gunHits,undefined);
 
-  start();elapsed=35;nextPatrol=1;fieldPatrol();
+  withRoll(.5,start);elapsed=35;nextPatrol=1;fieldPatrol();
   const moth=enemies.find(e=>e.kind==='moth');
   // A still-active moth never gets a second one on the next patrol.
   elapsed=71;nextPatrol=5;fieldPatrol();
@@ -925,6 +926,78 @@ export function check(assert, voices) {
     if(crashed) assert.ok(Math.abs(elapsed-committed-1.35)<.018);
     assert.equal((report.losses['Ace crash']||0)>=2,response==='hold');
     assert.equal(hp,100);
+  }
+
+  // A single break can detonate a damaged carrier and its own airborne
+  // parcel. The second carrier's parcel still threatens the crew.
+  start();
+  enemies.length=0;
+  const source=enemy(0,0,'shield');
+  const carrier=enemy(1,0,'lobber');
+  const distant=enemy(-5,-10,'lobber');
+  launchParcel(carrier);launchParcel(distant);
+  parcels[0].o.position.set(2,2,8);
+  const onRoad=enemy(4,0), underParcel=enemy(2,8);
+  damageMonster(enemies.indexOf(carrier),carrier.hp-2);
+  for(let i=0;i<3;i++)damageMonster(enemies.indexOf(source));
+  updateChains(.01);
+  assert.ok(!enemies.includes(source)); // The carrier blast reaches the exposed Brute.
+  assert.ok(!enemies.includes(onRoad) && !enemies.includes(underParcel));
+  assert.equal(report.chains.get('Ice Shield Brute'),1);
+  assert.equal(report.chains.get('Parcel Lobber'),3);
+  assert.equal(parcels.length,1);assert.equal(parcels[0].owner,distant);
+  assert.equal(count,1);
+
+  const shotDown=enemy(0,8,'ace');
+  const underneath=enemy(0,9);
+  damageMonster(enemies.indexOf(shotDown),shotDown.hp);
+  updateChains(.18);assert.ok(enemies.includes(underneath));
+  updateChains(.18);assert.ok(!enemies.includes(underneath));
+  assert.equal(report.chains.get('Bellwing Ace'),1);
+  assert.equal(count,1);
+  const lastBoss=enemy(1,0,'boss');
+  lastBoss.hp=2;
+  queueBlast(source,source.o.position,2.35,2,0x70dcff);
+  updateChains(.01);
+  assert.equal(state,'celebrating');
+  assert.equal(report.chains.get('Ice Shield Brute'),2);
+  start();assert.equal(report.chains.size,0);
+  assert.equal(fallingAces.length,0);assert.equal(blasts.length,0);
+
+  const gold=enemy(4,-17,'golden');
+  damageMonster(enemies.indexOf(gold),gold.hp);
+  assert.equal(count,4);assert.equal(report.recruits,3);
+  while(count<24)recruit();
+  const extra=enemy(0,-5,'golden');
+  damageMonster(enemies.indexOf(extra),extra.hp);
+  assert.equal(count,25);assert.equal(report.recruits,4);
+  const gift=enemy(-3,-27,'mimic');
+  assert.ok(gift.bar.hidden);
+  elapsed=1.3;moveElite(gift,.016);assert.ok(!gift.bar.hidden);
+  damageMonster(enemies.indexOf(gift),gift.hp);
+  assert.equal(rapidUntil,elapsed+4);
+
+  start();enemies.length=0;
+  const fixer=enemy(2,-12,'engineer'),guard=enemy(1,-12,'shield');
+  damageMonster(enemies.indexOf(guard));elapsed=.4;moveElite(fixer,.01);
+  assert.equal(guard.shieldHits,0);assert.equal(guard.hp,types.shield.hp);
+  const chilled=enemy(2,-10),beyondIce=enemy(2,-2);
+  damageMonster(enemies.indexOf(fixer),fixer.hp);
+  step();assert.equal(chilled.o.position.z,-10);assert.ok(beyondIce.o.position.z>-2);
+  elapsed+=2.3;step();assert.ok(chilled.o.position.z>-10);
+  const ram=enemy(3,-19,'beast');
+  elapsed+=1.5;moveElite(ram,.1);
+  assert.ok(ram.charging);assert.equal(ram.o.position.x,3);
+  damageMonster(enemies.indexOf(ram),ram.hp);
+  assert.equal(drops.at(-1).kind,'boulder');
+
+  withRoll(.1,start);elapsed=63;nextPatrol=4;fieldPatrol();
+  assert.equal(enemies.at(-1).kind,'moth');
+  for(const crew of [4,18]) {
+    start();while(count<crew)recruit();
+    encounters.slots=[{time:57,kind:'beast',side:1}];
+    elapsed=57;eliteEncounter();
+    assert.equal(enemies.at(-1).kind,crew===4?'golden':'beast');
   }
 
   start();const bomber=enemy(0,3,'courier');dropFlybyBomb(bomber);

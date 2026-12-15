@@ -111,4 +111,90 @@ function watchtower(g) {
 }
 function world(kind){const g=new T.Group();g.name=kind;block(g,'Snow island',C.snow,0,-.2,0,7,.4,kind==='bridge'?12:7);if(kind==='bridge'){block(g,'Bridge foundation',C.wood,0,.03,0,4.7,.3,11);block(g,'Packed snow track',C.snow,0,.22,0,4.6,.08,11);for(let x of [-2.2,2.2]){block(g,'Timber rail',C.wood,x,.65,0,.14,.15,11);for(let z=-5;z<=5;z+=1.5){block(g,'Post',C.wood,x,.5,z,.2,1,.2);block(g,'Lantern',C.gold,x,1.1,z,.24,.25,.24)}}for(let k of [-1,1]){const x=k*1.6;for(let off of [-.45,.45])block(g,'Gate upright',k<0?C.green:C.gold,x+off,1.1,-1,.12,1.9,.15);block(g,'Gate header',k<0?C.green:C.gold,x,1.95,-1,1.1,.35,.15)}for(let i=0;i<16;i++){const c=creature('imp');c.scale.multiplyScalar(.45);c.position.set((i%4-1.5)*.5,.24,-2-Math.floor(i/4)*.7);g.add(c)}tree(g,-3,3,.65);tree(g,3,-3,.75)}else if(kind==='tower'){watchtower(g);}else{block(g,'Workshop',C.wood,0,1.6,0,4,3.2,2.5);block(g,'Green door',C.green,0,1.05,1.27,1.6,2.1,.09);for(let x of [-1.4,1.4]){block(g,'Window',C.gold,x,1.9,1.28,.7,.8,.07);block(g,'Cream lintel',C.cream,x,2.36,1.3,.85,.12,.15)}roof(g,0,3.45,0,4.8,3.4);block(g,'Chimney',C.wood,1.2,3.8,-.3,.5,1.5,.6);tree(g,-2.8,1,.9);tree(g,2.9,-1,1.2)}return g}
 export const assets=[['foreman','Elf foreman','Ground crew · snowball launcher'],['loader','Snow loader','Ground crew · supply backpack'],['santa','Santa commander','Tower support · planned co-op'],['imp','Snow imp','Center-column swarm'],['shield','Ice shield brute','Armored advance · seven shield hits'],['boss','Abominable Snowboss','Final wave silhouette'],['bridge','Dispatch bridge','Center horde · side upgrade lanes'],['tower','Santa’s tower','Gift chute · support platform'],['workshop','Workshop gate','The place you’re protecting']];
-export function buildModel(id,tier=1){if(id==='lobber')return parcelLobber();if(id==='captain')return rimeCaptain();return ['foreman','loader','santa'].includes(id)?human(id,tier):['imp','shield','unshielded','boss'].includes(id)?creature(id):world(id)}
+// Four held poses per elite, baked once by actor() like the other characters.
+function eliteModel(kind, frame) {
+  const group = new T.Group();
+  const stride = [0,1,0,-1][frame-1];
+  const gold = 0xffbb20, light = 0xffed85, navy = 0x163352, teal = 0x13cfce;
+  const sides = [-1,1];
+  if (kind === 'mimic') {
+    const gap = [0,.22,.54,.37][frame-1];
+    block(group,'Velvet box',0xcb173a,0,.48,0,1.35,.86,1.13);
+    block(group,'Ribbon',gold,0,.48,0,.26,.88,1.15);
+    if (gap) {
+      block(group,'Mouth',0x401431,0,.91+gap/2,0,1.28,gap,1.08);
+      for (let i=-2;i<=2;i++) {
+        const y = .91 + (i%2 ? gap-.08 : .08);
+        block(group,'Fang',C.cream,i*.22,y,.56,.14,.14,.09,Math.PI/4);
+      }
+    }
+    block(group,'Lid',0xed3456,0,1.09+gap,0,1.48,.36,1.24);
+    block(group,'Lid ribbon',gold,0,1.09+gap,0,.27,.38,1.26);
+    for (const side of sides) {
+      block(group,'Bow',gold,side*.24,1.4+gap,0,.53,.22,.27,side*.38);
+      if (!gap) continue;
+      block(group,'Eye',light,side*.36,1.1+gap,.63,.25,.1,.06,side*.26);
+      limb(group,'Claw',navy,[side*.59,.61,0],[side*.97,.36+gap,.41],.18);
+      block(group,'Talon',C.snow,side*.98,.28+gap,.49,.12,.27,.13);
+    }
+  } else if (kind === 'beast') {
+    block(group,'Woolly back',0x7288b4,0,1.08,-.32,1.95,1.42,2.1);
+    block(group,'Snow cap',C.snow,0,1.8,-.32,2,.36,2.12);
+    block(group,'Ram mask',navy,0,1.19,.84,1.44,1.15,.62);
+    block(group,'Broad muzzle',C.ice,0,.89,1.19,1.08,.53,.42);
+    for (const side of sides) {
+      for (const end of sides) {
+        const lift = Math.max(0,side*end*stride)*.22;
+        block(group,'Hoof',navy,.68*side,.36+lift,.74*end+stride*side*.26-.22,.51,.72,.6);
+      }
+      limb(group,'Swept horn',C.gold,[side*.58,1.61,.82],[side*1.28,1.96,.52],.32);
+      limb(group,'Horn tip',C.cream,[side*1.26,1.95,.52],[side*1.44,2.41,.75],.22);
+      block(group,'Brow',C.snow,side*.4,1.56,1.15,.78,.24,.23,side*.27);
+      block(group,'Eye',0xff5b1c,side*.42,1.34,1.17,.27,.14,.09);
+      block(group,'Nostril',navy,side*.27,.93,1.41,.16,.13,.08);
+      limb(group,'Tusk',C.cream,[side*.58,.63,1.12],[side*.78,1.08,1.54],.17);
+    }
+  } else {
+    const engineer = kind === 'engineer';
+    const coat = engineer ? teal : gold;
+    block(group,'Coat',coat,0,1,0,.77,.82,.58);
+    block(group,'Belt',navy,0,.8,0,.82,.14,.63);
+    block(group,'Buckled belt',light,0,.8,.33,.2,.17,.05);
+    block(group,'Face',navy,0,1.62,0,.82,.56,.7);
+    block(group,'Scarf',engineer ? C.snow : C.red,0,1.34,0,.98,.18,.8);
+    block(group,'Headpiece',coat,0,1.98,0,.98,.28,.83);
+    for (const side of sides) {
+      const swing = stride*side;
+      block(group,'Lens',engineer ? teal : light,side*.2,1.66,.36,.19,.15,.07);
+      limb(group,'Leg',navy,[side*.2,.7,0],[side*.29,.17,swing*.34],.22);
+      block(group,'Boot',coat,side*.29,.14+Math.max(0,swing)*.1,swing*.34+.08,.34,.26,.45);
+      limb(group,'Sleeve',coat,[side*.39,1.24,0],[side*.64,.94,-swing*.28],.24);
+      block(group,'Glove',navy,side*.64,.94,-swing*.28,.25,.27,.29);
+      if (engineer) {
+        block(group,'Frost tank',C.ice,side*.45,1.21,-.46,.35,1.17,.42);
+        block(group,'Valve',gold,side*.45,1.86,-.46,.23,.15,.26);
+      } else {
+        limb(group,'Antler',light,[side*.34,2,0],[side*.68,2.39,0],.15);
+        block(group,'Antler prong',gold,side*.69,2.48,0,.15,.36,.16);
+        block(group,'Pointed ear',gold,side*.54,1.77,0,.45,.18,.22,side*.47);
+      }
+    }
+    if (engineer) {
+      block(group,'Helmet brim',gold,0,1.87,.12,1.13,.11,1);
+      block(group,'Headlamp',C.snow,0,2.04,.44,.24,.23,.1);
+      limb(group,'Wrench',navy,[.61,.74,0],[.96,1.68,.2],.15);
+      for (const side of sides) block(group,'Wrench jaw',C.ice,.97+.15*side,1.76,.21,.16,.4,.22,side*-.4);
+    } else block(group,'Crown',light,0,2.19,0,.32,.32,.3,Math.PI/4);
+  }
+  return group;
+}
+
+
+export function buildModel(id,tier=1){
+  if (['golden','mimic','engineer','beast'].includes(id)) return eliteModel(id,tier);
+  if(id==='lobber')return parcelLobber();
+  if(id==='captain')return rimeCaptain();
+  if(['foreman','loader','santa'].includes(id))return human(id,tier);
+  if(['imp','shield','unshielded','boss'].includes(id))return creature(id);
+  return world(id);
+}
