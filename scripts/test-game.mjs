@@ -352,7 +352,7 @@ export function check(assert, voices) {
 
   // Fire into a cluster after each earned upgrade, with two monsters in one file.
   start();
-  for (let tier = 0; tier <= 3; tier++) {
+  for (let tier = 0; tier <= 4; tier++) {
     if (tier) {
       gate(4.6, -12, 'crate');
       const target = gates.at(-1);
@@ -364,15 +364,17 @@ export function check(assert, voices) {
     const neighbor = enemies.at(-1);
     enemy(-.2, 7.5);
     const trailing = enemies.at(-1);
+    const widerOnly=enemy(-1.17,8);
     shoot();
     const round = bullets.at(-1);
-    assert.equal(round.speed, [12,24,38,38][tier]);
+    assert.equal(round.speed, [12,24,38,38,38][tier]);
     indexTargets(.04);
     assert.ok(advanceBullet(round, .04));
     assert.ok(!enemies.includes(lead));
     assert.equal(enemies.includes(neighbor), tier < 3);
     assert.equal(enemies.includes(trailing), tier < 3);
-    for (const survivor of [neighbor, trailing]) {
+    assert.equal(enemies.includes(widerOnly),tier<4);
+    for (const survivor of [neighbor, trailing, widerOnly]) {
       if (enemies.includes(survivor)) popEnemy(enemies.indexOf(survivor));
     }
   }
@@ -591,7 +593,8 @@ export function check(assert, voices) {
   for (let i=0;i<30;i++) updateDrops(1/60);
   assert.ok(!enemies.includes(near) && !enemies.includes(second));
   assert.ok(enemies.includes(outside));
-  assert.equal(armored.hp,types.captain.hp-8);
+  assert.equal(armored.hp,types.captain.hp-5);
+  assert.equal(report.boulderDefeats,2);
   assert.equal(upgrades,0);
 
   start();
@@ -613,7 +616,8 @@ export function check(assert, voices) {
   spawnDrop('overdrive',0,9.7);
   updateDrops(.01);
   step();
-  assert.ok(Math.abs(shot - (1/12 - 1/60)) < 1e-9);
+  assert.equal(rapidUntil,3);
+  assert.ok(Math.abs(shot - (1/9 - 1/60)) < 1e-9);
   elapsed=rapidUntil;
   shot=0;
   step();
@@ -631,7 +635,9 @@ export function check(assert, voices) {
         update(1/fps);
         if (lastVolley !== previous) volleys++;
       }
-      assert.equal(volleys, rapid ? 48 : 24);
+      // A pickup covers the first three seconds. The fourth uses normal fire.
+      assert.equal(volleys, rapid ? 3*9+6 : 4*6);
+      assert.ok(Math.abs(report.overdriveSeconds-(rapid ? 3 : 0))<1e-8);
     }
   }
 
@@ -967,17 +973,35 @@ export function check(assert, voices) {
   const gold=enemy(4,-17,'golden');
   damageMonster(enemies.indexOf(gold),gold.hp);
   assert.equal(count,4);assert.equal(report.recruits,3);
+  while(count<8)recruit();
+  const recoveryImp=enemy(0,-5,'golden');
+  damageMonster(enemies.indexOf(recoveryImp),recoveryImp.hp);
+  assert.equal(count,11);assert.equal(report.recruits,6);
+  start();while(count<9)recruit();
+  const regular=enemy(0,-5,'golden');
+  damageMonster(enemies.indexOf(regular),regular.hp);
+  assert.equal(count,10);assert.equal(report.recruits,1);
   while(count<24)recruit();
   const extra=enemy(0,-5,'golden');
   damageMonster(enemies.indexOf(extra),extra.hp);
-  assert.equal(count,25);assert.equal(report.recruits,4);
+  assert.equal(count,25);assert.equal(report.recruits,2);
+  assert.equal(report.goldenRecruits,2);
   const gift=enemy(-3,-27,'mimic');
   assert.ok(gift.bar.hidden);
   elapsed=1.3;moveElite(gift,.016);assert.ok(!gift.bar.hidden);
   damageMonster(enemies.indexOf(gift),gift.hp);
-  assert.equal(rapidUntil,elapsed+4);
+  assert.equal(rapidUntil,elapsed+2);
+  collectDrop('overdrive');
+  const expiry=elapsed+3;
+  assert.equal(rapidUntil,expiry);
+  elapsed+=.5;
+  const overlap=enemy(-3,-18,'mimic');
+  damageMonster(enemies.indexOf(overlap),overlap.hp);
+  assert.equal(rapidUntil,expiry); // A shorter boost cannot extend or cut short a longer one.
+  assert.ok(currentReport().includes('Golden Imp recruits ×2'));
 
   start();enemies.length=0;
+  assert.ok(currentReport().includes('Golden Imp recruits ×0 / Overdrive 0.0s / Direct boulder defeats ×0'));
   const fixer=enemy(2,-12,'engineer'),guard=enemy(1,-12,'shield');
   damageMonster(enemies.indexOf(guard));elapsed=.4;moveElite(fixer,.01);
   assert.equal(guard.shieldHits,0);assert.equal(guard.hp,types.shield.hp);

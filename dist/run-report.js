@@ -5,6 +5,9 @@ export class RunReport {
     this.events = [];
     this.encounters = new Map();
     this.chains = new Map();
+    this.goldenRecruits = 0;
+    this.overdriveSeconds = 0;
+    this.boulderDefeats = 0;
     this.splashCrate=null;
     this.from = 0;
     this.resetWindow();
@@ -71,9 +74,10 @@ export class RunReport {
     });
     const crate=this.splashCrate;
     const splash=crate ? crate.lowest+' / '+crate.full+' HP'+(crate.lowest===0 ? ' (cleared)' : '') : 'none appeared';
-    return ['Snowy Shift v0.30 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+    return ['Snowy Shift v0.31 | ' + outcome + ' at ' + time.toFixed(1) + 's',
       'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms',
       ...rows, 'Splash upgrade crate, lowest remaining HP: '+splash,
+      'Power-ups: Golden Imp recruits ×'+this.goldenRecruits+' / Overdrive '+this.overdriveSeconds.toFixed(1)+'s / Direct boulder defeats ×'+this.boulderDefeats,
       'Special enemies, average time from entry to defeat or breach: '+(lifetimes.join(' / ') || 'none'),
       'Chain defeats: ' + (Array.from(this.chains,([name,n])=>name+' ×'+n).join(' / ') || 'none'),
       'Events: ' + (this.events.join(' / ') || 'none')].join('\n');
