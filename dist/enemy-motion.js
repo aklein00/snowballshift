@@ -16,6 +16,19 @@ export const exposures = {
 };
 
 const clips = new Map();
+const distancePoses = new WeakMap();
+export function registerDistancePoses(scene) {
+  for (const kind of ['imp', 'shield', 'shieldless', 'shieldlessWalk']) {
+    const poses = clips.get(kind).poses;
+    for (const [i, [frame]] of exposures[kind].entries()) {
+      const name = kind + '_' + frame;
+      const middle = scene.getObjectByName(name + '_lod1')?.geometry;
+      const far = scene.getObjectByName(name + '_lod2')?.geometry;
+      if (middle && far) distancePoses.set(poses[i].geometry, {middle, far});
+    }
+  }
+}
+
 export function registerEnemyMotion(scene) {
   for (const [kind, sequence] of Object.entries(exposures)) {
     let end = 0;
@@ -57,6 +70,18 @@ export const bossSweepTiming={windupScale:.68,warning:.7,travel:1.1,recovery:.32
 // Keep attack contacts on the simulation clock. Only freely cycling motion
 // takes the spawn offset, so an individual never releases a payload early.
 export function enemyPose(e, elapsed) {
+  const pose = animatedPose(e, elapsed);
+  const levels = distancePoses.get(pose);
+  if (!levels) return pose;
+  // Bridge space is fixed. Larger Brutes regain detail earlier than imps.
+  const z = e.o.position.z;
+  const brute = e.kind === 'shield';
+  if (z < (brute ? -15 : -10)) return levels.far;
+  if (z < (brute ? -4 : 1)) return levels.middle;
+  return pose;
+}
+
+function animatedPose(e, elapsed) {
   const age = elapsed-e.enteredAt;
   const clock = age*e.poseRate+e.poseOffset;
   if (e.sweep) {
