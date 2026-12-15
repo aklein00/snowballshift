@@ -71,7 +71,7 @@ globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-batches.js'",JSON.stringify(new URL('dist/scene-batches.js',root).href)).replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
-s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
+s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, prepareBridge(){}, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
 s+=`
 export function check(assert, voices) {
@@ -354,6 +354,7 @@ export function check(assert, voices) {
     shoot();
     const round = bullets.at(-1);
     assert.equal(round.speed, [12,24,38,38][tier]);
+    indexTargets(.04);
     assert.ok(advanceBullet(round, .04));
     assert.ok(!enemies.includes(lead));
     assert.equal(enemies.includes(neighbor), tier < 3);
@@ -362,6 +363,21 @@ export function check(assert, voices) {
       if (enemies.includes(survivor)) popEnemy(enemies.indexOf(survivor));
     }
   }
+
+  // Both fast shots cross a band boundary before the next index rebuild.
+  // The second must pass through the first casualty to reach the next imp.
+  start();
+  enemies.length=0;
+  upgrades=2;
+  const nearer=enemy(-.2,5.9), farther=enemy(-.2,5.7);
+  shoot();shoot();
+  for (const round of bullets) round.o.position.z=8.1;
+  indexTargets(.04);
+  assert.ok(advanceBullet(bullets[0],.04));
+  assert.deepEqual(enemies,[farther]);
+  assert.ok(nearer.hp<=0);
+  assert.ok(advanceBullet(bullets[1],.04));
+  assert.equal(enemies.length,0);
 
   start();
   // Armor groups hits by the originating volley, even when different tiers
@@ -584,12 +600,27 @@ export function check(assert, voices) {
   spawnDrop('overdrive',0,9.7);
   updateDrops(.01);
   step();
-  assert.equal(shot,.075);
+  assert.ok(Math.abs(shot - (1/12 - 1/60)) < 1e-9);
   elapsed=rapidUntil;
   shot=0;
   step();
-  assert.equal(shot,.16);
+  assert.ok(Math.abs(shot - (1/6 - 1/60)) < 1e-9);
   assert.equal(upgrades,0);
+
+  // Count distinct volleys for the same four seconds on slow and fast devices.
+  for (const fps of [25, 30, 45, 48, 50, 60, 120]) {
+    for (const rapid of [false, true]) {
+      start();
+      if (rapid) collectDrop('overdrive');
+      let volleys = 0;
+      for (let i = 0; i < fps * 4; i++) {
+        const previous = lastVolley;
+        update(1/fps);
+        if (lastVolley !== previous) volleys++;
+      }
+      assert.equal(volleys, rapid ? 48 : 24);
+    }
+  }
 
   start();
   team.position.x=xTarget=-4.6;
@@ -851,7 +882,7 @@ export function check(assert, voices) {
   moth.o.position.set(0,2,9.8);shot=10;step();
   assert.equal(count,1);
   moth.o.position.z=14;advanceGame(.016);
-  assert.equal(hp,92);assert.equal(report.breaches,1);
+  assert.equal(hp,85);assert.equal(report.breaches,1);
 
   // Fly the real patrol from its entry position with the two timing extremes.
   for(const [roll,delay,response] of [[0,1.4,'hold'],[.999,3.1982,'dodge'],[.5,2.3,'intercept']]) {
