@@ -216,7 +216,7 @@ const types = {
   captain: {melee:true,stride:2.55,name:'Rime Captain', defeatCue:'captain-down', volleyArmor:true, hp:136, size:2.25, breach:18},
   lobber:  {name:'Parcel Lobber', defeatCue:'lobber-down', hp:22, size:2.2, breach:10},
   pincer:  {stride:3.0,name:'Frost Pincer', defeatCue:'pincer-down', volleyArmor:true, hp:16, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:16, size:1, breach:8},
+  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:16, size:1, breach:15},
   ace:     {name:'Bellwing Ace', defeatCue:'ace-down', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
   courier: {name:'Twin-Tail Courier', defeatCue:'courier-down', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', defeatCue:'decoy-down', flying:true, hp:1, size:.65, breach:0},
@@ -1055,15 +1055,44 @@ function damageMonster(index, damage=1, volley) {
   if (monster.hp <= 0) popEnemy(index);
   else if (monster.kind==='boss' && !monster.swept && monster.hp<=types.boss.hp/2) beginBossSweep(monster);
 }
-function hitMonster(index, radius, volley) {
+// Shots travel straight down the bridge. Index each enemy in the bands
+// from which a shot could reach it this frame, in original tie-break order.
+const enemyBands = new Map();
+const emptyBand = [];
+function bandAt(z) {
+  return Math.floor(z / 2);
+}
+function indexTargets(dt) {
+  for (const band of enemyBands.values()) band.length = 0;
+  let travel = 0, splash = 0;
+  for (const bullet of bullets) {
+    travel = Math.max(travel, bullet.speed * dt);
+    splash = Math.max(splash, bullet.radius);
+  }
+  for (const enemy of enemies) {
+    const z = enemy.o.position.z;
+    const depth = .8 * enemy.s + .4;
+    const low = bandAt(z - Math.max(depth, splash));
+    const high = bandAt(z + Math.max(depth + travel, splash));
+    for (let key = low; key <= high; key++) {
+      let band = enemyBands.get(key);
+      if (!band) {
+        band = [];
+        enemyBands.set(key, band);
+      }
+      band.push(enemy);
+    }
+  }
+}
+function hitMonster(index, radius, volley, nearby = enemies) {
   const target = enemies[index];
   const {x, z} = target.o.position;
   damageMonster(index,1,volley);
   if (!radius) return;
-  for (let j = enemies.length - 1; j >= 0; j--) {
-    const other = enemies[j];
-    if (other !== target && Math.hypot(other.o.position.x - x, other.o.position.z - z) <= radius) {
-      damageMonster(j,1,volley);
+  for (let j = nearby.length - 1; j >= 0; j--) {
+    const other = nearby[j];
+    if (other !== target && other.hp > 0 && Math.hypot(other.o.position.x - x, other.o.position.z - z) <= radius) {
+      damageMonster(enemies.indexOf(other),1,volley);
     }
   }
 }
@@ -1071,7 +1100,7 @@ function hitCrate(crate) {
   crate.hp--;
   if (crate.tier===3) report.observeSplashCrate(crate.hp);
   if (crate.hp > 0) {
-    paintWeapon(crate.sign, crate.hp, crate.tier + 1);
+    crate.counterDirty = true;
     return;
   }
   upgrades++;
@@ -1090,15 +1119,18 @@ function advanceBullet(bullet, dt) {
   pos.z -= dt * bullet.speed;
   // Use the first surface crossed, including both ends of the frame's travel.
   let firstZ = -Infinity;
-  let enemyIndex = -1;
-  for (let i = 0; i < enemies.length; i++) {
-    const {o, s} = enemies[i];
+  let target = null;
+  const nearby = enemyBands.get(bandAt(fromZ)) ?? emptyBand;
+  for (const enemy of nearby) {
+    // A previous shot may already have removed this enemy from the scene.
+    if (enemy.hp <= 0) continue;
+    const {o, s} = enemy;
     const depth = .8 * s + .4;
     if (Math.abs(pos.x - o.position.x) >= .6 * s + .18 || fromZ < o.position.z - depth) continue;
     const contact = Math.min(fromZ, o.position.z + depth);
     if (contact >= pos.z && contact > firstZ) {
       firstZ = contact;
-      enemyIndex = i;
+      target = enemy;
     }
   }
   for (const crate of gates) {
@@ -1110,9 +1142,10 @@ function advanceBullet(bullet, dt) {
       return true;
     }
   }
-  if (enemyIndex !== -1) {
+  if (target) {
     cue('impact');
-    hitMonster(enemyIndex, bullet.radius, bullet.volley);
+    const splashTargets = bullet.radius ? enemyBands.get(bandAt(target.o.position.z)) : undefined;
+    hitMonster(enemies.indexOf(target), bullet.radius, bullet.volley, splashTargets);
     return true;
   }
   return pos.z < -21;
@@ -1182,8 +1215,13 @@ function advanceGame(dt) {
   const shift=T.MathUtils.clamp(xTarget-team.position.x,-15*dt,15*dt);
   team.position.x+=shift;
   const crewVx=dt>0 ? shift/dt : 0;
-  shot-=dt;
-  if(shot<=0){shoot();shot=elapsed<rapidUntil ? .075 : .16;}
+  // Preserve the old 60 Hz cadence. Carry fractional time across frames
+  // so lower refresh rates cannot discard part of each firing interval.
+  shot -= dt;
+  if (shot < -1e-9) {
+    shoot();
+    shot += elapsed < rapidUntil ? 1/12 : 1/6;
+  }
 spawn-=dt;
 if(elapsed<SHIFT_SECONDS-6 && spawn<=0) {
   const wave=Math.floor(elapsed/WAVE_SECONDS);
@@ -1268,6 +1306,7 @@ for(let i=gates.length-1;i>=0;i--) {
   }
   if(collected || g.o.position.z>14) clearGate(i);
 }
+if (bullets.length) indexTargets(dt);
 for (let i = bullets.length - 1; i >= 0; i--) {
   if (advanceBullet(bullets[i], dt)) {
     spareRounds.push(bullets[i]);
@@ -1277,7 +1316,12 @@ for (let i = bullets.length - 1; i >= 0; i--) {
 }
 // Resolve projectile hits first so a last-moment clear can save the crew.
 for (const g of gates) {
-  if (g.type === 'crate' && g.o.position.z > 9) hitCrew(g.o.position, 1.54, .45, 'Weapon crate');
+  if (g.type !== 'crate') continue;
+  if (g.counterDirty) {
+    paintWeapon(g.sign, g.hp, g.tier + 1);
+    g.counterDirty = false;
+  }
+  if (g.o.position.z > 9) hitCrew(g.o.position, 1.54, .45, 'Weapon crate');
 }
 if (!count) { hud(); finish(false); return; }
 updateFlankShots(dt);
@@ -1388,6 +1432,7 @@ function frame(now) {
   syncCrowd();
   syncPellets(outcome==='win'?[]:bullets);
   syncDebris(particles);
+  portals.prepareBridge(camera, outcome === 'win');
   renderScene();
   positionHealthBars();
 }

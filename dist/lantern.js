@@ -103,6 +103,70 @@ function reviewLighting(texture) {
   return material;
 }
 
+// Reuse the stationary view, including its depth so the railings still
+// occlude actors. The victory camera moves, so it needs the original meshes.
+function bridgeCache(scene, renderer, landscape, valley) {
+  const scenery = new T.Scene();
+  scenery.add(landscape, valley);
+  const target = new T.WebGLRenderTarget(1, 1, {
+    depthTexture: new T.DepthTexture(1, 1),
+    samples: Math.min(4, renderer.capabilities.maxSamples)
+  });
+  target.texture.colorSpace = T.SRGBColorSpace;
+  const screen = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+    uniforms: { backgroundColor: {value: target.texture}, backgroundDepth: {value: target.depthTexture} },
+    vertexShader: `
+      varying vec2 screenUV;
+      void main() {
+        screenUV = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D backgroundColor;
+      uniform sampler2D backgroundDepth;
+      varying vec2 screenUV;
+      void main() {
+        gl_FragColor = texture2D(backgroundColor, screenUV);
+        gl_FragDepth = texture2D(backgroundDepth, screenUV).r;
+        #include <colorspace_fragment>
+      }`
+  }));
+  screen.frustumCulled = false;
+  screen.renderOrder = -100;
+  scene.add(screen);
+  const projection = new T.Matrix4();
+  let valid = false;
+  let unavailable = false;
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    valid = false;
+    unavailable = false;
+  });
+  return (camera, moving) => {
+    const {width, height} = renderer.domElement;
+    if (!moving && !unavailable && width && height &&
+        (!valid || width !== target.width || height !== target.height || !projection.equals(camera.projectionMatrix))) {
+      scenery.removeFromParent();
+      target.setSize(width, height);
+      const gl = renderer.getContext();
+      try {
+        renderer.setRenderTarget(target);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+          renderer.render(scenery, camera);
+          projection.copy(camera.projectionMatrix);
+          valid = true;
+        } else {
+          unavailable = true;
+        }
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+    }
+    screen.visible = valid && !moving && !unavailable;
+    if (screen.visible) scenery.removeFromParent();
+    else if (!scenery.parent) scene.add(scenery);
+  };
+}
+
 export async function lanternBridge(scene, renderer) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new T.TextureLoader();
@@ -139,7 +203,8 @@ export async function lanternBridge(scene, renderer) {
   deckShadows.rotation.x = -Math.PI / 2;
   deckShadows.position.set(0,.036,-22);
   deckShadows.receiveShadow = true;
-  scene.add(landscape, valleyBackdrop(valley),deckShadows);
+  const prepareBridge = bridgeCache(scene, renderer, landscape, valleyBackdrop(valley));
+  scene.add(deckShadows);
   scene.fog = new T.Fog(0x8397b7, 40, 147);
   renderer.setClearColor(0x5d7596);
   renderer.toneMapping = T.AgXToneMapping;
@@ -163,5 +228,5 @@ export async function lanternBridge(scene, renderer) {
     scene.add(light);
   }
   const santa = createWatchtowerSanta(scene,tailoredSanta.scene,bake);
-  return {crew:file.scene.getObjectByName('CrewPortal'),crate:file.scene.getObjectByName('SupplyPortal'),santa,weaponArt,bossCollapse};
+  return {crew:file.scene.getObjectByName('CrewPortal'),crate:file.scene.getObjectByName('SupplyPortal'),santa,weaponArt,bossCollapse,prepareBridge};
 }
