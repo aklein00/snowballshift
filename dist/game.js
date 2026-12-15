@@ -11,8 +11,9 @@ const $=id=>document.getElementById(id),stage=$('stage');
 openMenuAudio($('sound'));
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});
 // The HUD is HTML; only the 3D canvas uses the lower touch-device scale.
-const renderScaleCap=window.matchMedia('(pointer: coarse)').matches ? 1.25 : 2;
-renderer.setPixelRatio(Math.min(devicePixelRatio,renderScaleCap));
+const mobile = window.matchMedia('(pointer: coarse)').matches;
+const maxScale = Math.min(devicePixelRatio, mobile ? 1.25 : 2);
+renderer.setPixelRatio(maxScale);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(39,1,.1,420);
@@ -24,7 +25,7 @@ startButton.disabled = true;
 startButton.textContent = 'Opening the bridge…';
 let portals;
 try {
-  portals = await lanternBridge(scene,renderer);
+  portals = await lanternBridge(scene,renderer,mobile);
 } catch (error) {
   startButton.disabled = false;
   startButton.textContent = 'Retry loading the bridge';
@@ -188,15 +189,18 @@ function elfPop(x,y,z) {
 }
 const snowTints = [0xffffff,0xf3f9ff,0xf3fff8,0xf9f4ff,0xfffbf2];
 // One instanced draw per occupied silhouette, shared by every imp in that pose.
-const impGeometry = poseSequence('imp').poses;
-const crowd = new Map(impGeometry.map(({geometry}) => {
-  const batch = new T.InstancedMesh(geometry,actor('imp').material,1024);
+const crowd = new Map();
+const impPaint = actor('imp').material;
+function crowdBatch(geometry) {
+  if (crowd.has(geometry)) return crowd.get(geometry);
+  const batch = new T.InstancedMesh(geometry,impPaint,1024);
   batch.count=0;
   batch.frustumCulled=false;
   batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(batch);
-  return [geometry,batch];
-}));
+  crowd.set(geometry, batch);
+  return batch;
+}
 const tint = new T.Color();
 let snowSerial = 0;
 let flankTimer = 6;
@@ -226,15 +230,20 @@ function syncCrowd() {
   for (const batch of crowd.values()) batch.count=0;
   for (const e of enemies) {
     if (e.kind !== 'imp' || !e.o.visible) continue;
-    const batch=crowd.get(enemyPose(e,elapsed));
+    const batch=crowdBatch(enemyPose(e,elapsed));
     e.o.updateMatrix();
     batch.setMatrixAt(batch.count,e.o.matrix);
     batch.setColorAt(batch.count++,tint.setHex(e.tint));
   }
   for (const batch of crowd.values()) {
     batch.visible=batch.count>0;
-    batch.instanceMatrix.needsUpdate=true;
-    if (batch.instanceColor) batch.instanceColor.needsUpdate=true;
+    if (!batch.visible) continue;
+    // Upload just the occupied part of each pose and detail level.
+    for (const attribute of [batch.instanceMatrix, batch.instanceColor]) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, batch.count * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
   }
 }
 // Large enemies mark just their visible pixels. The later gate pass leaves
@@ -1405,13 +1414,50 @@ for (let i = enemies.length - 1; i >= 0; i--) {
 poseCrew(dt,crewVx);
 hud();if(elapsed>=SHIFT_SECONDS)finish(false)}
 let last=performance.now();
+// Ignore isolated stalls and require a longer recovery than slowdown.
+// After an unsuccessful return to full scale, wait longer before retrying.
+function adaptiveResolution(ceiling, apply) {
+  let scale = ceiling;
+  let duration = 0, frames = 0, consecutive = 0;
+  let recoveryWindows = 6;
+  return function sample(milliseconds) {
+    if (!milliseconds) {
+      duration = frames = consecutive = 0;
+      return;
+    }
+    duration += Math.min(milliseconds, 60);
+    frames++;
+    if (duration < 1000) return;
+    const average = duration / frames;
+    duration = frames = 0;
+    const full = scale === ceiling;
+    const change = full ? average > 22 : average < 18.5;
+    consecutive = change ? consecutive + 1 : 0;
+    if (consecutive < (full ? 2 : recoveryWindows)) return;
+    scale = full ? 1 : ceiling;
+    if (!full) recoveryWindows = Math.min(30, recoveryWindows * 2);
+    consecutive = 0;
+    apply(scale);
+  };
+}
+const sampleResolution = mobile && maxScale > 1 ? adaptiveResolution(maxScale, scale => {
+  renderer.setPixelRatio(scale);
+  report.event(elapsed, 'Mobile resolution ' + scale + '×');
+}) : null;
+
 function frame(now) {
   requestAnimationFrame(frame);
   const milliseconds=now-last;
   const dt=Math.min(milliseconds/1000,.04);
   last=now;
   if (state==='playing') {
-    if (measureNextFrame) report.frame(milliseconds);
+    if (measureNextFrame) {
+      report.frame(milliseconds);
+      if (!document.hidden) sampleResolution?.(milliseconds);
+    } else {
+      sampleResolution?.();
+      if (mobile && elapsed === 0) report.event(0, 'Mobile resolution ' + renderer.getPixelRatio() + '×');
+    }
     measureNextFrame=true;
     update(dt);
   }
@@ -1438,6 +1484,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 function resize() {
+  sampleResolution?.();
   viewWidth=stage.clientWidth;viewHeight=stage.clientHeight;
   renderer.setSize(viewWidth,viewHeight,false);
   camera.aspect = stage.clientWidth / stage.clientHeight;

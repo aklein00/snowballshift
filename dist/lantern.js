@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
-import { registerEnemyMotion, poseSequence } from './enemy-motion.js';
+import { registerEnemyMotion, registerDistancePoses, poseSequence } from './enemy-motion.js';
 import { collectLeg, addCrewPoses } from './crew-shuffle.js';
 import { createWatchtowerSanta } from './watchtower-santa.js';
 import { buildModel } from './models.js';
@@ -167,9 +167,12 @@ function bridgeCache(scene, renderer, landscape, valley) {
   };
 }
 
-export async function lanternBridge(scene, renderer) {
+export async function lanternBridge(scene, renderer, mobile) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new T.TextureLoader();
+  // Keep the bridge playable on the original poses even on a slow connection.
+  const distanceModels = mobile && loader.loadAsync(new URL('./art/models/mobile-enemies.glb', import.meta.url).href)
+    .catch(() => null);
   const [file, valley, lighting, foreman, snowLoader, enemyMotion, tailoredSanta, weaponArt, bossCollapse] = await Promise.all([
     loader.loadAsync(new URL('./art/models/lantern-environment.glb',import.meta.url).href),
     textures.loadAsync(new URL('./art/winter-valley.webp',import.meta.url).href),
@@ -182,6 +185,9 @@ export async function lanternBridge(scene, renderer) {
     loader.loadAsync(new URL('./art/models/snowboss-collapse.glb',import.meta.url).href)
   ]);
   registerEnemyMotion(enemyMotion.scene);
+  if (distanceModels) distanceModels.then(file => {
+    if (file) registerDistancePoses(file.scene);
+  });
   registerCrew(foreman.scene,snowLoader.scene);
   const landscape = file.scene.getObjectByName('Landscape');
   landscape.position.set(0,-.055,bridgeOffsetZ);

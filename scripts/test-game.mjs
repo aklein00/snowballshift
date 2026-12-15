@@ -13,7 +13,7 @@ import {GLTFLoader} from '../dist/vendor/GLTFLoader.js';
 import {createWatchtowerSanta} from '../dist/watchtower-santa.js';
 import {actor,registerCrew,bake} from '../dist/lantern.js';
 import {MeshoptDecoder} from '../dist/vendor/meshopt_decoder.module.js';
-import {exposures,heldPose,registerEnemyMotion,poseSequence} from '../dist/enemy-motion.js';
+import {exposures,heldPose,registerEnemyMotion,registerDistancePoses,enemyPose,poseSequence} from '../dist/enemy-motion.js';
 const crewScenes=await Promise.all(['elf-foreman','red-elf'].map(async name=>{
   const data=fs.readFileSync(new URL('../dist/art/models/'+name+'.glb',import.meta.url));
   return (await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')).scene;
@@ -71,10 +71,23 @@ globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
 let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-batches.js'",JSON.stringify(new URL('dist/scene-batches.js',root).href)).replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
-s=s.replace('await lanternBridge(scene,renderer)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, prepareBridge(){}, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
+s=s.replace('await lanternBridge(scene,renderer,mobile)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, prepareBridge(){}, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
 s+=`
 export function check(assert, voices) {
+  const scales=[];
+  const sample=adaptiveResolution(1.25, scale=>scales.push(scale));
+  const feed=(frames,ms)=>{for(let i=0;i<frames;i++) sample(ms);};
+  feed(40,25);
+  sample(); // Pausing discards a partial slowdown.
+  feed(40,25);
+  assert.deepEqual(scales,[]);
+  feed(40,25);
+  feed(315,16);
+  assert.deepEqual(scales,[1]);
+  feed(63,16);
+  assert.deepEqual(scales,[1,1.25]);
+
   const santa=scene.getObjectByName('Santa on the watchtower balcony');
   const stars=scene.getObjectByName('Bell Burst starlight');
   const sleeve=santa.getObjectByName('Sleeve -1');
@@ -980,3 +993,26 @@ export function check(assert, voices) {
 }
 `;
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'snowball-test-'));try{const modulePath=path.join(temp,'game.mjs');fs.writeFileSync(modulePath,s);const m=await import(pathToFileURL(modulePath));console.log(JSON.stringify(m.check(assert,voices),null,2));}finally{fs.rmSync(temp,{recursive:true,force:true})}
+
+// Each mobile mesh must follow its original animation frame across both
+// distance boundaries, including the shield fragments and exposed armor.
+const mobileBytes=fs.readFileSync(new URL('../dist/art/models/mobile-enemies.glb',import.meta.url));
+const mobileGuide=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
+  mobileBytes.buffer.slice(mobileBytes.byteOffset,mobileBytes.byteOffset+mobileBytes.byteLength),'');
+registerDistancePoses(mobileGuide.scene);
+for (const kind of ['imp','shield','shieldless','shieldlessWalk']) {
+  const unit={kind:kind==='imp'?'imp':'shield',o:{position:{}},enteredAt:0,brokenAt:0,
+    shieldHits:kind.startsWith('shieldless')?3:0};
+  let time=0;
+  for (const [frame,hold] of exposures[kind]) {
+    unit.walkTime=time+hold/48;
+    const age=kind==='shieldlessWalk'?3:unit.walkTime;
+    for (const [z,suffix] of [[-22,'_lod2'],[-7,'_lod1'],[4,'']]) {
+      unit.o.position.z=z;
+      const scene=suffix?mobileGuide.scene:guide.scene;
+      const name=kind+'_'+frame+suffix;
+      assert.ok(enemyPose(unit,age)===scene.getObjectByName(name).geometry,name);
+    }
+    time+=hold/24;
+  }
+}
