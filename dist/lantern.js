@@ -16,9 +16,18 @@ export function bake(group,onPart) {
     geometry.applyMatrix4(part.matrixWorld);
     onPart?.(part,geometry,position.length/3);
     position.push(...geometry.attributes.position.array);
-    normal.push(...geometry.attributes.normal.array);
-    const tint = part.material.color;
-    for (let i = 0; i < geometry.attributes.position.count; i++) color.push(tint.r, tint.g, tint.b);
+    // Packed walk poses use normalized byte attributes. Decode those before
+    // combining them with the costume's floating-point geometry.
+    const {normal: normals, color: colors} = geometry.attributes;
+    if (normals.normalized) {
+      for (let i=0;i<normals.count;i++) normal.push(normals.getX(i),normals.getY(i),normals.getZ(i));
+    } else normal.push(...normals.array);
+    if (part.material.vertexColors && colors) {
+      for (let i=0;i<colors.count;i++) color.push(colors.getX(i),colors.getY(i),colors.getZ(i));
+    } else {
+      const tint = part.material.color;
+      for (let i = 0; i < geometry.attributes.position.count; i++) color.push(tint.r, tint.g, tint.b);
+    }
     geometry.dispose();
   });
   const geometry = new T.BufferGeometry();

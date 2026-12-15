@@ -1,3 +1,4 @@
+import { poseSequence } from './enemy-motion.js';
 import * as T from './vendor/three.module.js';
 const geo=new T.BoxGeometry(1,1,1),materials=new Map();
 const C={green:0x23533d,red:0xb83e32,cream:0xf5e4c1,skin:0xccaa80,ice:0x8ec9dc,snow:0xe7f4f0,dark:0x193137,wood:0x674335,gold:0xd7aa55};
@@ -111,84 +112,261 @@ function watchtower(g) {
 }
 function world(kind){const g=new T.Group();g.name=kind;block(g,'Snow island',C.snow,0,-.2,0,7,.4,kind==='bridge'?12:7);if(kind==='bridge'){block(g,'Bridge foundation',C.wood,0,.03,0,4.7,.3,11);block(g,'Packed snow track',C.snow,0,.22,0,4.6,.08,11);for(let x of [-2.2,2.2]){block(g,'Timber rail',C.wood,x,.65,0,.14,.15,11);for(let z=-5;z<=5;z+=1.5){block(g,'Post',C.wood,x,.5,z,.2,1,.2);block(g,'Lantern',C.gold,x,1.1,z,.24,.25,.24)}}for(let k of [-1,1]){const x=k*1.6;for(let off of [-.45,.45])block(g,'Gate upright',k<0?C.green:C.gold,x+off,1.1,-1,.12,1.9,.15);block(g,'Gate header',k<0?C.green:C.gold,x,1.95,-1,1.1,.35,.15)}for(let i=0;i<16;i++){const c=creature('imp');c.scale.multiplyScalar(.45);c.position.set((i%4-1.5)*.5,.24,-2-Math.floor(i/4)*.7);g.add(c)}tree(g,-3,3,.65);tree(g,3,-3,.75)}else if(kind==='tower'){watchtower(g);}else{block(g,'Workshop',C.wood,0,1.6,0,4,3.2,2.5);block(g,'Green door',C.green,0,1.05,1.27,1.6,2.1,.09);for(let x of [-1.4,1.4]){block(g,'Window',C.gold,x,1.9,1.28,.7,.8,.07);block(g,'Cream lintel',C.cream,x,2.36,1.3,.85,.12,.15)}roof(g,0,3.45,0,4.8,3.4);block(g,'Chimney',C.wood,1.2,3.8,-.3,.5,1.5,.6);tree(g,-2.8,1,.9);tree(g,2.9,-1,1.2)}return g}
 export const assets=[['foreman','Elf foreman','Ground crew · snowball launcher'],['loader','Snow loader','Ground crew · supply backpack'],['santa','Santa commander','Tower support · planned co-op'],['imp','Snow imp','Center-column swarm'],['shield','Ice shield brute','Armored advance · seven shield hits'],['boss','Abominable Snowboss','Final wave silhouette'],['bridge','Dispatch bridge','Center horde · side upgrade lanes'],['tower','Santa’s tower','Gift chute · support platform'],['workshop','Workshop gate','The place you’re protecting']];
-// Four held poses per elite, baked once by actor() like the other characters.
-function eliteModel(kind, frame) {
-  const group = new T.Group();
-  const stride = [0,1,0,-1][frame-1];
-  const gold = 0xffbb20, light = 0xffed85, navy = 0x163352, teal = 0x13cfce;
-  const sides = [-1,1];
-  if (kind === 'mimic') {
-    const gap = [0,.22,.54,.37][frame-1];
-    block(group,'Velvet box',0xcb173a,0,.48,0,1.35,.86,1.13);
-    block(group,'Ribbon',gold,0,.48,0,.26,.88,1.15);
-    if (gap) {
-      block(group,'Mouth',0x401431,0,.91+gap/2,0,1.28,gap,1.08);
-      for (let i=-2;i<=2;i++) {
-        const y = .91 + (i%2 ? gap-.08 : .08);
-        block(group,'Fang',C.cream,i*.22,y,.56,.14,.14,.09,Math.PI/4);
-      }
-    }
-    block(group,'Lid',0xed3456,0,1.09+gap,0,1.48,.36,1.24);
-    block(group,'Lid ribbon',gold,0,1.09+gap,0,.27,.38,1.26);
-    for (const side of sides) {
-      block(group,'Bow',gold,side*.24,1.4+gap,0,.53,.22,.27,side*.38);
-      if (!gap) continue;
-      block(group,'Eye',light,side*.36,1.1+gap,.63,.25,.1,.06,side*.26);
-      limb(group,'Claw',navy,[side*.59,.61,0],[side*.97,.36+gap,.41],.18);
-      block(group,'Talon',C.snow,side*.98,.28+gap,.49,.12,.27,.13);
-    }
-  } else if (kind === 'beast') {
-    block(group,'Woolly back',0x7288b4,0,1.08,-.32,1.95,1.42,2.1);
-    block(group,'Snow cap',C.snow,0,1.8,-.32,2,.36,2.12);
-    block(group,'Ram mask',navy,0,1.19,.84,1.44,1.15,.62);
-    block(group,'Broad muzzle',C.ice,0,.89,1.19,1.08,.53,.42);
-    for (const side of sides) {
-      for (const end of sides) {
-        const lift = Math.max(0,side*end*stride)*.22;
-        block(group,'Hoof',navy,.68*side,.36+lift,.74*end+stride*side*.26-.22,.51,.72,.6);
-      }
-      limb(group,'Swept horn',C.gold,[side*.58,1.61,.82],[side*1.28,1.96,.52],.32);
-      limb(group,'Horn tip',C.cream,[side*1.26,1.95,.52],[side*1.44,2.41,.75],.22);
-      block(group,'Brow',C.snow,side*.4,1.56,1.15,.78,.24,.23,side*.27);
-      block(group,'Eye',0xff5b1c,side*.42,1.34,1.17,.27,.14,.09);
-      block(group,'Nostril',navy,side*.27,.93,1.41,.16,.13,.08);
-      limb(group,'Tusk',C.cream,[side*.58,.63,1.12],[side*.78,1.08,1.54],.17);
-    }
-  } else {
-    const engineer = kind === 'engineer';
-    const coat = engineer ? teal : gold;
-    block(group,'Coat',coat,0,1,0,.77,.82,.58);
-    block(group,'Belt',navy,0,.8,0,.82,.14,.63);
-    block(group,'Buckled belt',light,0,.8,.33,.2,.17,.05);
-    block(group,'Face',navy,0,1.62,0,.82,.56,.7);
-    block(group,'Scarf',engineer ? C.snow : C.red,0,1.34,0,.98,.18,.8);
-    block(group,'Headpiece',coat,0,1.98,0,.98,.28,.83);
-    for (const side of sides) {
-      const swing = stride*side;
-      block(group,'Lens',engineer ? teal : light,side*.2,1.66,.36,.19,.15,.07);
-      limb(group,'Leg',navy,[side*.2,.7,0],[side*.29,.17,swing*.34],.22);
-      block(group,'Boot',coat,side*.29,.14+Math.max(0,swing)*.1,swing*.34+.08,.34,.26,.45);
-      limb(group,'Sleeve',coat,[side*.39,1.24,0],[side*.64,.94,-swing*.28],.24);
-      block(group,'Glove',navy,side*.64,.94,-swing*.28,.25,.27,.29);
-      if (engineer) {
-        block(group,'Frost tank',C.ice,side*.45,1.21,-.46,.35,1.17,.42);
-        block(group,'Valve',gold,side*.45,1.86,-.46,.23,.15,.26);
-      } else {
-        limb(group,'Antler',light,[side*.34,2,0],[side*.68,2.39,0],.15);
-        block(group,'Antler prong',gold,side*.69,2.48,0,.15,.36,.16);
-        block(group,'Pointed ear',gold,side*.54,1.77,0,.45,.18,.22,side*.47);
-      }
-    }
-    if (engineer) {
-      block(group,'Helmet brim',gold,0,1.87,.12,1.13,.11,1);
-      block(group,'Headlamp',C.snow,0,2.04,.44,.24,.23,.1);
-      limb(group,'Wrench',navy,[.61,.74,0],[.96,1.68,.2],.15);
-      for (const side of sides) block(group,'Wrench jaw',C.ice,.97+.15*side,1.76,.21,.16,.4,.22,side*-.4);
-    } else block(group,'Crown',light,0,2.19,0,.32,.32,.3,Math.PI/4);
+// The elite wardrobe uses the same ice, snow, brass and scarf colors as the
+// packed Brute, Captain and Lobber. Each held pose is baked into one mesh.
+const ice = {
+  night:0x162a32, deep:0x385871, blue:0x6895b2, sky:0x88aec2, light:0xa3ccde,
+  snow:0xfff8f1, drift:0xe1e8f6, brass:0xbd8745, gold:0xeac06a, glint:0xffdb88,
+  bronze:0x855c38, ruby:0xb52a3d, red:0xc93d4b, wine:0x7c1c32, amber:0xffb62a
+};
+const sides = [-1,1];
+
+// Two rectangular courses give a tapered solid with a pitched top. Keep the
+// faces flat so the edges catch a single band of light as the character turns.
+function slab(group,name,color,x,y,z,w,h,d,top=1,pitch=0,lean=0) {
+  const part=block(group,name,color,x,y,z,w,h,d);
+  const shape=geo.clone();
+  const pos=shape.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    if(pos.getY(i)<0) continue;
+    pos.setXYZ(i,pos.getX(i)*top,.5+pos.getX(i)*pitch,pos.getZ(i)*top+lean);
   }
-  return group;
+  shape.computeVertexNormals();
+  part.geometry=shape;
+  return part;
 }
 
+// Interlocking ice plates share a broad base and an off-center ridge.
+function plate(group,name,color,x,y,z,w,h,d,peak=.55) {
+  const mesh=block(group,name,color,x,y,z,w,h,d);
+  const corners=[[-.5,0,-.31],[-.31,0,-.5],[.31,0,-.5],[.5,0,-.31],
+    [.5,0,.31],[.31,0,.5],[-.31,0,.5],[-.5,0,.31]];
+  const faces=[];
+  const top=([u,,v])=>[u*.87,peak,v*.87];
+  for(const [i,a] of corners.entries()){
+    const b=corners[(i+1)%corners.length];
+    faces.push(...a,...top(b),...b,...a,...top(a),...top(b));
+    faces.push(...top(a),.08,1,-.095,...top(b),...a,...b,0,0,0);
+  }
+  mesh.geometry=new T.BufferGeometry();
+  mesh.geometry.setAttribute('position',new T.Float32BufferAttribute(faces,3));
+  mesh.geometry.computeVertexNormals();
+  return mesh;
+}
+
+function badge(group,x,y,z,size,color=ice.gold) {
+  const jewel=block(group,'Raised diamond',color,x,y,z,size,size,size);
+  jewel.geometry=new T.OctahedronGeometry(1);
+  jewel.scale.set(size*.78,size,size*.44);
+}
+
+// Reuse the Snow Imp's actual walk, including the head lead, split toes,
+// square antlers and three hooked fingers. Only the elite copy gets gilded.
+function goldenImp(group,frame) {
+  const base=poseSequence('imp').poses[frame-1].geometry;
+  const body=base.clone();
+  const {position,color}=body.attributes;
+  const face=new T.Box3();
+  const gilding=new Map([
+    [0x829eb0,ice.brass],[0x4d6370,ice.bronze],[0x587080,0x9c652f],
+    [0x86b6c8,ice.glint],[0x91b7ca,ice.gold],[0xacc1d0,0xf0c67a],
+    [0x819ca8,ice.brass],[0xb9b5b2,ice.bronze],[0xe4d6c4,0xffdf93]
+  ]);
+  const point=new T.Vector3(),tint=new T.Color();
+  for(let i=0;i<position.count;i++){
+    const swatch=tint.fromBufferAttribute(color,i).getHex();
+    if(swatch===0xe4d6c4)face.expandByPoint(point.fromBufferAttribute(position,i));
+    if(!gilding.has(swatch))continue;
+    tint.setHex(gilding.get(swatch));
+    color.setXYZ(i,tint.r,tint.g,tint.b);
+  }
+  group.add(new T.Mesh(body,new T.MeshStandardMaterial({vertexColors:true})));
+  const {x,y,z}=face.getCenter(point);
+  const collar=y-.136;
+  block(group,'Folded scarf',ice.wine,x,collar-.036,z-.076,.403,.095,.36);
+  block(group,'Scarf roll',ice.red,x,collar+.015,z-.062,.39,.077,.37,-.055);
+  block(group,'Knot',ice.ruby,x-.144,collar-.036,z+.111,.124,.125,.087,.12);
+  const swing=Math.sin((frame-1)*Math.PI/4)*.055;
+  limb(group,'Trailing scarf',ice.ruby,[x-.15,collar-.046,z+.098],[x-.234+swing,collar-.292,z+.063],.108,.057);
+  block(group,'Woven stripe',ice.glint,x-.234+swing,collar-.283,z+.068,.109,.034,.064);
+  for (const dx of [-.034,0,.034])block(group,'Fringe',ice.wine,x-.234+swing+dx,collar-.326,z+.068,.024,.068,.046);
+  block(group,'Circlet',ice.brass,x,y+.11,z-.035,.287,.051,.215);
+  badge(group,x,y+.13,z+.085,.058,ice.glint);
+  group.scale.setScalar(1.63);
+}
+
+function giftMimic(group,frame) {
+  const opening=[0,.16,.48,.285][frame-1];
+  const lid=new T.Group();
+  lid.position.set(0,.914,-.57);
+  lid.rotation.x=-opening;
+  group.add(lid);
+  block(group,'Parcel base',ice.wine,0,.47,0,1.41,.85,1.18);
+  block(group,'Wrapped sides',ice.ruby,0,.47,0,1.422,.73,1.19);
+  block(group,'Front ribbon',ice.gold,0,.477,0,.205,.85,1.212);
+  block(group,'Side ribbon',ice.brass,0,.47,0,1.447,.843,.205);
+  block(group,'Lower lip',ice.wine,0,.885,0,1.44,.095,1.206);
+  block(lid,'Lid shadow',ice.wine,0,.054,.57,1.555,.103,1.313);
+  block(lid,'Velvet lid',ice.red,0,.219,.57,1.55,.271,1.31);
+  block(lid,'Ribbon across lid',ice.gold,0,.191,.57,.221,.36,1.333);
+  block(lid,'Ribbon over ends',ice.brass,0,.189,.57,1.571,.356,.214);
+  for(const side of sides){
+    // Leave the loop centers open against the snow.
+    const foot=[side*.066,.407,.57],corner=[side*.43,.424,.57],tip=[side*.375,.685,.57];
+    limb(lid,'Ribbon fold',ice.brass,foot,corner,.072,.176);
+    limb(lid,'Ribbon return',ice.gold,corner,tip,.078,.178);
+    limb(lid,'Ribbon loop',ice.glint,tip,foot,.079,.17);
+    slab(lid,'Frosted lid corner',ice.drift,side*.59,.36,.95,.372,.064,.522,.81,side*.65);
+    block(lid,'Hanging snow',ice.drift,side*.655,.328,1.227,.172,.113,.06);
+    block(group,'Wrapped seam',ice.wine,side*.656,.456,.598,.073,.767,.021);
+    block(group,'Gold edging',ice.brass,side*.098,.46,.61,.024,.81,.024);
+    block(group,'Corner guard',ice.brass,side*.647,.116,.561,.169,.143,.116);
+    badge(group,side*.647,.121,.631,.047,ice.glint);
+    if(!opening)continue;
+    block(lid,'Eye socket',ice.night,side*.397,.19,1.236,.44,.188,.048,side*.16);
+    block(lid,'Amber eye',ice.amber,side*.388,.18,1.266,.264,.092,.031,side*.16);
+    const elbow=[side*.995,.51+opening*.44,.06];
+    const palm=[side*1.06,.39+opening*.52,.45];
+    limb(group,'Arm',ice.deep,[side*.645,.644,0],elbow,.182);
+    limb(group,'Ice gauntlet',ice.blue,elbow,palm,.196);
+    block(group,'Claw joint',ice.sky,...palm,.235,.157,.235);
+    for(const dx of [-.059,.066]){
+      const knuckle=[palm[0]+dx,palm[1]-.034,.528];
+      const bend=[palm[0]+dx+side*.034,palm[1]-.111,.686];
+      limb(group,'Crook',ice.light,knuckle,bend,.079);
+      limb(group,'Hook',ice.drift,bend,[palm[0]+dx,palm[1]-.266,.687],.058);
+    }
+  }
+  block(lid,'Bow knot',ice.gold,0,.449,.57,.219,.17,.253);
+  badge(group,0,.469,.635,.112,ice.brass);
+  badge(group,0,.472,.667,.066,ice.glint);
+  if(!opening)return;
+  slab(group,'Jaw shadow',0x301d31,0,.88+opening*.52,-.015,1.359,opening*1.16,1.07,.965,0,-.065);
+  for(let i=-2;i<=2;i++){
+    const tooth=slab(lid,'Upper icicle',ice.snow,i*.265,-.061,1.147,.157,Math.abs(i)===2?.244:.175,.138,.09);
+    tooth.rotation.z=Math.PI;
+  }
+  for(let i=-1.5;i<=1.5;i++)slab(group,'Lower icicle',ice.drift,i*.265,.962,.569,.14,.152,.122,.116);
+}
+
+function iceEngineer(group,stride) {
+  const enamel=0x237279,shade=0x154450,bright=0x42979a;
+  slab(group,'Fitted parka',enamel,0,1.007,0,.832,.735,.6,.844);
+  slab(group,'Flared hem',shade,0,.671,0,.944,.267,.691,.847);
+  block(group,'Snow trim',ice.drift,0,.555,0,.963,.093,.71);
+  block(group,'Leather belt',ice.night,0,.805,0,.888,.147,.675);
+  block(group,'Buckle',ice.gold,0,.808,.356,.25,.202,.062);
+  block(group,'Buckle inset',ice.bronze,0,.808,.391,.137,.099,.022);
+  block(group,'Visor',ice.night,0,1.598,.031,.781,.517,.682);
+  block(group,'Gorget',ice.deep,0,1.335,.031,.925,.181,.753);
+  block(group,'Wool collar',ice.drift,0,1.369,.037,.93,.147,.774);
+  slab(group,'Enamel helmet',enamel,0,1.954,.016,1.003,.332,.824,.755);
+  block(group,'Helmet trim',ice.brass,0,1.841,.045,1.053,.127,.91);
+  block(group,'Overhanging brim',shade,0,1.791,.079,1.158,.085,1.047);
+  plate(group,'Snow crown',ice.drift,-.024,2.072,-.018,.919,.216,.769,.343);
+  plate(group,'Snow ridge',ice.snow,-.174,2.142,.066,.476,.169,.485,.192);
+  block(group,'Lamp casing',ice.bronze,0,1.956,.47,.318,.299,.207);
+  block(group,'Lamp rim',ice.gold,0,1.96,.574,.279,.246,.055);
+  block(group,'Lamp lens',ice.snow,0,1.963,.607,.173,.159,.021);
+  for(const side of sides){
+    const swing=side*stride;
+    const lift=Math.max(0,swing)*.135;
+    const ankle=[side*.245,.182+lift,swing*.249];
+    limb(group,'Trouser leg',ice.deep,[side*.186,.65,0],ankle,.245);
+    block(group,'Boot cuff',ice.brass,ankle[0],ankle[1]+.086,ankle[2],.327,.09,.344);
+    block(group,'Boot',shade,ankle[0],.145+lift,ankle[2]+.068,.373,.232,.483);
+    block(group,'Sole',ice.night,ankle[0],.051+lift,ankle[2]+.075,.39,.102,.513);
+    block(group,'Pack strap',ice.bronze,side*.226,1.104,.302,.098,.417,.079,-side*.155);
+    block(group,'Strap keeper',ice.gold,side*.22,1.061,.348,.127,.074,.031);
+    block(group,'Frost tank',ice.sky,side*.483,1.346,-.437,.365,1.167,.415);
+    for(const h of [.882,1.792])block(group,'Tank hoop',shade,side*.483,h,-.437,.411,.147,.45);
+    block(group,'Valve neck',ice.brass,side*.483,1.98,-.437,.185,.178,.215);
+    block(group,'Valve key',ice.gold,side*.483,2.078,-.437,.308,.063,.127);
+    block(group,'Goggle rim',ice.brass,side*.205,1.603,.381,.303,.23,.093);
+    block(group,'Helmet rivet',ice.gold,side*.388,1.843,.509,.062,.061,.056);
+    block(group,'Ear guard',shade,side*.407,1.608,.007,.107,.279,.348);
+    block(group,'Hinge',ice.brass,side*.467,1.611,.01,.052,.132,.138);
+    block(group,'Goggle glass',shade,side*.205,1.603,.435,.241,.18,.036);
+    block(group,'Amber slit',ice.amber,side*.205,1.599,.459,.174,.111,.027);
+    const hand=[side*.662,.879+(side>0?.103:0),.212-swing*.209];
+    limb(group,'Sleeve',enamel,[side*.39,1.238,0],hand,.276);
+    slab(group,'Shoulder',bright,side*.479,1.197,0,.322,.249,.495,.92,-side*.279);
+    slab(group,'Frosted shoulder',ice.drift,side*.509,1.315,0,.329,.096,.503,.82,-side*.643);
+    block(group,'Belt pouch',ice.bronze,side*.394,.759,.236,.174,.243,.249);
+    block(group,'Wool cuff',ice.drift,hand[0],hand[1]+.128,hand[2]*.71,.317,.139,.311);
+    block(group,'Glove',ice.night,...hand,.285,.252,.323);
+    if(side<0)continue;
+    const tool=new T.Group();group.add(tool);
+    tool.position.set(hand[0],hand[1],hand[2]+.06);
+    tool.rotation.z=-.347-.084*stride;
+    block(tool,'Spanner handle',ice.deep,0,.22,0,.14,1.085,.152);
+    block(tool,'Brass grip',ice.gold,0,.231,0,.172,.147,.183);
+    block(tool,'Spanner head',ice.blue,0,.785,0,.491,.237,.207);
+    for(const prong of sides)block(tool,'Open jaw',ice.light,prong*.192,.962,0,.132,.282,.208,-prong*.15);
+  }
+}
+
+function avalancheBeast(group,stride) {
+  slab(group,'Heavy haunches',ice.deep,0,1.041,-.384,1.812,1.236,2.012,1.1);
+  slab(group,'Ice mantle',ice.blue,0,1.514,-.37,2.046,.532,2.137,.914);
+  plate(group,'Sloping back',ice.drift,0,1.716,-.511,2.08,.453,1.964,.37);
+  plate(group,'Crusted drift',ice.snow,-.16,1.904,-.279,1.18,.342,1.225,.28);
+  plate(group,'Rear drift',ice.snow,.23,1.873,-.941,1.32,.256,.991,.33);
+  block(group,'Recessed mask',ice.night,0,1.208,.865,1.494,.902,.661);
+  slab(group,'Heavy jaw',ice.deep,0,.734,1.159,1.068,.446,.721,1.106);
+  slab(group,'Muzzle',ice.sky,0,.961,1.311,1.063,.409,.575,.882);
+  block(group,'Nose',ice.deep,0,1.026,1.597,.836,.225,.129);
+  slab(group,'Forehead plate',ice.blue,0,1.673,.868,1.642,.42,.908,.869);
+  plate(group,'Snowy brow',ice.drift,0,1.846,.872,1.661,.368,1.072,.29);
+  plate(group,'Central crest',ice.snow,0,2.011,.883,.867,.286,.782,.28);
+  badge(group,0,1.655,1.371,.176);
+  for(const side of sides){
+    for(const end of sides){
+      const step=side*end*stride;
+      const lift=Math.max(0,step)*.19;
+      const z=.719*end-.271+side*stride*.251;
+      const x=.677*side;
+      limb(group,'Bent leg',ice.blue,[x,1.034,.741*end-.271],[x,.306+lift,z],.409,.449);
+      slab(group,'Hoof',ice.night,x,.177+lift,z,.551,.354,.695,.813);
+      block(group,'Fetlock ring',ice.brass,x,.383+lift,z,.499,.112,.581);
+      slab(group,'Ice greave',ice.sky,x,.568+lift,z,.521,.283,.594,.823,side*.37);
+      block(group,'Cleft hoof',ice.deep,x,.139+lift,z+.329,.046,.27,.057);
+    }
+    slab(group,'Shoulder plate',ice.sky,side*.928,1.275,.231,.552,.714,.947,.877,-side*.36);
+    block(group,'Chest strap',ice.bronze,side*.899,1.362,.721,.371,.781,.125,-side*.177);
+    badge(group,side*.894,1.327,.805,.114);
+    plate(group,'Shoulder drift',ice.drift,side*.948,1.516,.219,.745,.393,1.036,.36);
+    plate(group,'Haunch',ice.blue,side*.768,.664,-.969,.746,1.144,1.02,.713);
+    plate(group,'Rump drift',ice.drift,side*.827,1.55,-.949,.707,.37,1.041,.52);
+    block(group,'Harness',ice.bronze,side*1.015,1.297,-.358,.071,.914,.198);
+    block(group,'Harness keeper',ice.gold,side*1.065,1.339,-.359,.063,.214,.272);
+    badge(group,side*.846,1.799,1.003,.087);
+    block(group,'Nostril',ice.night,side*.232,1.03,1.668,.151,.115,.031);
+    block(group,'Eye',ice.amber,side*.461,1.322,1.209,.241,.132,.067);
+    slab(group,'Overhanging brow',ice.drift,side*.432,1.541,1.279,.797,.201,.248,1.08,side*.412).rotation.z=side*.21;
+    slab(group,'Cheek',ice.blue,side*.662,1.028,1.082,.324,.522,.442,1.193,side*.366);
+    const tooth=slab(group,'Tusk',ice.snow,side*.713,.887,1.469,.224,.57,.231,.187,0,.69);
+    tooth.rotation.z=-side*.31;
+    // Squared crook, raised brass ferrule and a clear gap inside the horn.
+    const horn=new T.Group();group.add(horn);
+    horn.position.set(side*.717,1.717,.847);
+    limb(horn,'Horn root',ice.bronze,[0,0,0],[side*.39,.231,-.098],.371);
+    limb(horn,'Horn band',ice.gold,[side*.19,.109,-.045],[side*.321,.191,-.082],.421);
+    limb(horn,'Ivory sweep',ice.glint,[side*.31,.194,-.081],[side*.745,.38,-.138],.31);
+    limb(horn,'Horn turn',ice.drift,[side*.717,.277,-.138],[side*.746,.714,.026],.267);
+    limb(horn,'Horn tip',ice.snow,[side*.812,.659,.013],[side*.506,.861,.163],.176);
+  }
+}
+
+function eliteModel(kind,frame){
+  const group=new T.Group();
+  const stride=[0,1,0,-1][frame-1];
+  if(kind==='golden')goldenImp(group,frame);
+  if(kind==='mimic')giftMimic(group,frame);
+  if(kind==='engineer')iceEngineer(group,stride);
+  if(kind==='beast')avalancheBeast(group,stride);
+  return group;
+}
 
 export function buildModel(id,tier=1){
   if (['golden','mimic','engineer','beast'].includes(id)) return eliteModel(id,tier);

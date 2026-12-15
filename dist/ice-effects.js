@@ -31,55 +31,102 @@ export function crackedShieldPaint(paint, stage) {
   return material;
 }
 
-// A single ribbon lies on the deck from the planted fist through the back
-// row. Its dark edges keep the bright moving center legible on the snow.
+// A short front of broken ice runs down the bridge. Each crystal is a fixed
+// size, so a distant hit crosses more snow without stretching the silhouette.
 export function iceFissure() {
-  const bends=[0,.28,-.40,.18,-.32,.28,-.25,.12,0,0];
-  const forks=[{row:2,side:-1},{row:3,side:1},{row:5,side:-1}];
-  const rowCount=bends.length+forks.length*3;
-  const positions=new T.Float32BufferAttribute(new Float32Array(rowCount*9),3);
-  positions.setUsage(T.DynamicDrawUsage);
-  const colors=[],indices=[];
-  for (let row=0;row<rowCount;row++) {
-    colors.push(.015,.14,.21,.70,1,1,.018,.10,.17);
-    if (row===0 || (row>=bends.length && (row-bends.length)%3===0)) continue;
-    const i=row*3;
-    indices.push(i-3,i,i-2,i-2,i,i+1,i-2,i+1,i-1,i-1,i+1,i+2);
-  }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',positions);
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  geometry.setIndex(indices);
-  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false}));
+  const mesh=new T.Group();
+  mesh.name='Snowboss ice sweep';
   mesh.visible=false;
-  mesh.frustumCulled=false;
-  function stripRow(row,x,z,width) {
-    positions.setXYZ(row*3,x-width,.19,z);
-    positions.setXYZ(row*3+1,x+width*.28,.19,z);
-    positions.setXYZ(row*3+2,x+width,.19,z);
+  const crystal=new T.ConeGeometry(.5,1,5,1);
+  crystal.translate(0,.5,0);
+  const ridge=new T.InstancedMesh(crystal,new T.MeshStandardMaterial({
+    flatShading:true,roughness:.78,emissive:0x0c2033
+  }),36);
+  const sparks=new T.InstancedMesh(new T.OctahedronGeometry(.5),
+    new T.MeshBasicMaterial({toneMapped:false}),56);
+  const glowTexture=document.createElement('canvas');
+  glowTexture.width=glowTexture.height=32;
+  const context=glowTexture.getContext('2d');
+  const halo=context.createRadialGradient(16,16,0,16,16,16);
+  halo.addColorStop(0,'rgba(149,244,255,.68)');
+  halo.addColorStop(.38,'rgba(74,200,255,.31)');
+  halo.addColorStop(1,'rgba(36,146,255,0)');
+  context.fillStyle=halo;
+  context.fillRect(0,0,32,32);
+  const light=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(glowTexture),transparent:true,blending:T.AdditiveBlending,
+    depthWrite:false,toneMapped:false
+  }),6);
+  const batches=[ridge,sparks,light];
+  for(const batch of batches) {
+    batch.frustumCulled=false;
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.add(batch);
   }
-  function draw(handX,handZ,edgeX,reach,active) {
-    const width=active ? .46 : .18;
-    for (let row=0;row<bends.length;row++) {
-      const along=reach*row/(bends.length-1);
-      const z=T.MathUtils.lerp(handZ,13.9,along);
-      const fan=z>=9 ? 1 : Math.min((z-handZ)/Math.max(.01,(9-handZ)*.7),1);
-      const x=T.MathUtils.lerp(handX,edgeX,fan)+(z<9 ? bends[row]*fan : 0);
-      const taper=row===bends.length-1 ? .04 : row%2 ? .67 : 1;
-      stripRow(row,x,z,width*taper);
+  const transform=new T.Object3D();
+  const tint=new T.Color();
+  function place(batch,color,x,y,z,w,h,d,tilt,turn) {
+    transform.position.set(x,y,z);
+    transform.rotation.set(.12,turn,tilt,'ZXY');
+    transform.scale.set(w,h,d);
+    transform.updateMatrix();
+    batch.setMatrixAt(batch.count,transform.matrix);
+    batch.setColorAt(batch.count++,tint.setHex(color));
+  }
+
+  function draw(handX,handZ,edgeX,age,warning) {
+    for(const batch of batches)batch.count=0;
+    const tick=Math.floor(age*16);
+    const active=age>warning;
+    const end=13.6;
+    const reach=Math.min(1,tick/6);
+    const head=T.MathUtils.lerp(handZ,end,reach);
+    const x=active ? edgeX : handX;
+    // The initial traveling burst settles into the marked lane. As it sweeps,
+    // keep the ridge on the same lateral coordinate as the collision check.
+    const count=Math.round(9*reach);
+    for(let i=0;i<=count;i++) {
+      const z=head-i*.62;
+      const side=i%2 ? -1 : 1;
+      const pulse=(i+tick)%5;
+      const height=active ? .50+.12*pulse : .23+.055*pulse;
+      const width=active ? .51 : .34;
+      const offset=side*(.047+.056*(i%3));
+      if(i%2===0) {
+        const radius=active ? 1.65+.11*pulse : 1.04;
+        place(light,0xffffff,x,.31,z+.23,radius,radius,1,0,0);
+      }
+      place(ridge,0x31668d,x,.046,z,width*1.81,.146,.874,side*.1,i);
+      place(ridge,0x80bcdf,x+offset,.056,z,width,height,.59,side*.29,i);
+      place(ridge,0xd3f4ff,x-offset,.09,z+.156,width*.65,height*.73,.38,-side*.53,i);
+      // Short, bright fractures flash between the darker bases.
+      place(sparks,0xaff7ff,x,.26,z+.107,.201,.241,.78,side*.31,i%2 ? .32 : -.32);
+      if(pulse<3) {
+        const lift=(3-pulse)*.154;
+        place(sparks,0xe6fcff,x+offset*2,.18+height+lift,z,.119,.271,.116,side*.42,i);
+      }
+      if(active && i%2===0) {
+        place(sparks,0x87dfff,x-offset*2,.47,z,.112,.645,.117,-side*.65,i);
+      }
     }
-    forks.forEach(({row,side},branch)=>{
-      const root=row*3+1;
-      const x=positions.getX(root), z=positions.getZ(root);
-      // Only the main fissure reaches the elves. Short hairline splits
-      // spread across the ice between the hand and the front rank.
-      const length=Math.min(reach*1.45,Math.max(0,8.8-z));
-      const first=bends.length+branch*3;
-      stripRow(first,x,z,.16*length);
-      stripRow(first+1,x+side*.75*length,z+.35*length,.08*length);
-      stripRow(first+2,x+side*1.08*length,z+length,0);
-    });
-    positions.needsUpdate=true;
+    // A stepped spray marks the fist contact and travels with the leading edge.
+    for(let i=0;i<16;i++) {
+      const flight=((tick+i*3)%8)/8;
+      const side=i%2 ? -1 : 1;
+      const spread=(.18+.57*flight)*side;
+      const z=head-(i%5)*.62*reach;
+      const size=(.19+.055*(i%3))*(1-flight);
+      place(sparks,i%3 ? 0xc4efff : 0xffffff,x+spread,.19+3.65*flight*(1-flight),z,
+        size,size*1.34,size,i+flight,i);
+    }
+    if (age<.36) {
+      const flash=2.67-.38*tick;
+      place(light,0xffffff,handX,.36,handZ,flash,flash,1,0,0);
+    }
+    for(const batch of batches) {
+      batch.instanceMatrix.needsUpdate=true;
+      batch.instanceColor.needsUpdate=true;
+    }
     mesh.visible=true;
   }
   return {mesh,draw};
