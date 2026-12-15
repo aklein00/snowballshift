@@ -571,12 +571,13 @@ function eliteReward(e) {
   const pos=e.o.position;
   let reward;
   if (e.kind==='golden') {
-    const gained=Math.min(3,25-count);
+    const gained=Math.min(count<=8 ? 3 : 1,25-count);
     for (let i=0;i<gained;i++) recruit();
     report.recruits+=gained;
+    report.goldenRecruits+=gained;
     reward=gained ? '+'+gained+' crew' : 'Full crew';
   } else if (e.kind==='mimic') {
-    rapidUntil=Math.max(elapsed,rapidUntil)+4;
+    grantOverdrive(2);
     reward='Overdrive';
   } else if (e.kind==='engineer') {
     for (const other of enemies) {
@@ -909,6 +910,10 @@ const rockShape = new T.DodecahedronGeometry(1);
 const crystalShape = new T.OctahedronGeometry(1);
 const ringShape = new T.TorusGeometry(.74,.08,6,24);
 let nextDrop = 0, frozenUntil = 0, rapidUntil = 0;
+function grantOverdrive(seconds) {
+  // Refresh from pickup time, without banking extra seconds from overlapping boosts.
+  rapidUntil=Math.max(rapidUntil,elapsed+seconds);
+}
 function spawnDrop(kind,x,z) {
   const o = new T.Group();
   o.position.set(x,.85,z); scene.add(o);
@@ -950,7 +955,7 @@ function collectDrop(kind) {
   cue(pickupSounds[kind]);
   if(kind==='bell') portals.santa.cast(x,z);
   else portals.santa.react('good');
-  if (kind === 'overdrive') {rapidUntil = Math.max(rapidUntil,elapsed + 4); return;}
+  if (kind === 'overdrive') {grantOverdrive(3); return;}
   if (kind === 'boulder') {
     const o = mesh(rockShape,0x797487,x,.95,z-1,1.12);
     mesh(box,0xd7eafa,0,.78,0,.96,.25,.82,o);
@@ -993,7 +998,8 @@ function updateDrops(dt) {
       const e=enemies[j];
       if (b.hit.has(e) || Math.abs(e.o.position.x-pos.x)>1.1+e.s*.55 ||
           Math.abs(e.o.position.z-pos.z)>1.1+e.s*.6) continue;
-      b.hit.add(e); damageMonster(j,8);
+      b.hit.add(e); damageMonster(j,5);
+      if (e.hp<=0) report.boulderDefeats++;
       if(state!=='playing')return;
     }
     if (pos.z< -43) {scene.remove(b.o); boulders.splice(i,1);}
@@ -1182,7 +1188,7 @@ function shoot() {
     o.position.set(bx,elf.position.y+elf.userData.shotHeight-.18*elf.morphTargetInfluences[0],bz);
     o.scale.set(.057,.057,.26);
     round.speed=speed;round.volley=volley;
-    round.radius=upgrades < 3 ? 0 : 1.1 + .12 * (upgrades - 3);
+    round.radius=upgrades < 3 ? 0 : .92 + .1 * (upgrades - 3);
     bullets.push(round);
   }
   fireWeapon(upgrades, elapsed < rapidUntil);
@@ -1399,6 +1405,7 @@ function advanceBullet(bullet, dt) {
 function update(dt) {
   if(state!=='playing')return;
   dt = Math.min(dt,SHIFT_SECONDS-elapsed);
+  if (rapidUntil>elapsed) report.overdriveSeconds+=Math.min(dt,rapidUntil-elapsed);
   advanceGame(dt);
   report.sample(elapsed,dt,enemies.some(e => e.o.position.z >= team.position.z - 6),count,upgrades,hp);
   if (state === 'ended' || state === 'celebrating') {
@@ -1466,7 +1473,7 @@ function advanceGame(dt) {
   shot -= dt;
   if (shot < -1e-9) {
     shoot();
-    shot += elapsed < rapidUntil ? 1/12 : 1/6;
+    shot += elapsed < rapidUntil ? 1/9 : 1/6;
   }
 spawn-=dt;
 if(elapsed<SHIFT_SECONDS-6 && spawn<=0) {
