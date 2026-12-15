@@ -828,7 +828,9 @@ export function check(assert, voices) {
   assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[6].geometry);
   courier.o.position.z=-4;movePatrol(courier,2.2);
   assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[13].geometry);
-  courier.o.position.z=3;movePatrol(courier,2);
+  courier.o.position.z=.9;movePatrol(courier,.01);
+  assert.equal(parcels.length,0);
+  courier.o.position.z=1;movePatrol(courier,2);
   assert.equal(courier.hp,52);
   assert.equal(parcels.filter(p=>p.hazard==='Courier bomb').length,1);
   assert.ok(courier.o.position.x>0);
@@ -836,9 +838,14 @@ export function check(assert, voices) {
   assert.equal(decoys.length,2);
   damageMonster(enemies.indexOf(decoys[0]));
   assert.ok(!enemies.includes(decoys[0]));assert.equal(kills,0);
-  decoys[1].o.position.z=3;
+  decoys[1].o.position.z=-2.1;movePatrol(decoys[1],.01);
+  assert.equal(parcels.length,1);
+  decoys[1].o.position.z=-2;
   movePatrol(decoys[1],.01);movePatrol(decoys[1],.01);
   assert.equal(parcels.filter(p=>p.hazard==='Decoy bomb').length,1);
+  assert.equal(parcels[0].duration,1.1);
+  assert.equal(parcels[1].duration,1);
+  assert.ok(parcels[1].radius<parcels[0].radius);
   decoys[1].age=3.5;step();assert.ok(!enemies.includes(decoys[1]));
   start();assert.equal(nextPatrol,0);
 
@@ -896,16 +903,20 @@ export function check(assert, voices) {
     movePatrol(moth,1/60);
     assert.ok(Math.abs(moth.o.rotation.z)<=.14);
   }
-  assert.equal(moth.hp,16);
-  for(let i=0;i<15;i++) hitMonster(enemies.indexOf(moth),0,{});
+  assert.equal(moth.hp,20);
+  for(let i=0;i<19;i++) hitMonster(enemies.indexOf(moth),0,{});
   assert.equal(moth.hp,1);
-  moth.o.position.set(0,2,9.8);shot=10;step();
+  moth.o.position.set(3,1.45,-3);shot=10;step();
+  assert.equal(moth.speed,12.5);
+  assert.equal(moth.o.position.x,3);
+  assert.ok(moth.o.position.y<1.45);
+  moth.o.position.z=9.8;step();
   assert.equal(count,1);
   moth.o.position.z=14;advanceGame(.016);
   assert.equal(hp,85);assert.equal(report.breaches,1);
 
   // Fly the real patrol from its entry position with the two timing extremes.
-  for(const [roll,delay,response] of [[0,1.4,'hold'],[.999,3.1982,'dodge'],[.5,2.3,'intercept']]) {
+  for(const [roll,delay,response] of [[0,1.4,'hold'],[.999,2.7986,'dodge'],[.5,2.1,'intercept']]) {
     start();while(count<7)recruit();
     while(gates.length)clearGate(0);
     enemies.length=0;
@@ -914,6 +925,9 @@ export function check(assert, voices) {
     withRoll(roll,fieldPatrol);
     const diver=enemies.find(e=>e.kind==='ace');
     assert.ok(Math.abs(diver.diveAfter-delay)<.0001);
+    for(let i=0;i<72;i++) step();
+    assert.equal(aceRounds.length,6);
+    assert.ok(aceRounds.every(r=>Math.abs(r.velocity.length()-29)<.0001));
     while(!diver.diveTarget && elapsed<48) step();
     const committed=elapsed, target=diver.diveTarget.clone();
     assert.ok(Math.abs(committed-44-delay)<.018 && diver.o.position.z<0);

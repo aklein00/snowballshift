@@ -206,6 +206,7 @@ let snowSerial = 0;
 let flankTimer = 6;
 let nextShields = 12, nextLobber = 32, captainSpawned = false;
 const patrolEntryZ=-26;
+const mothDiveZ=-3;
 const guidePatrols = [
   {kind:'pincer', time:27}, {kind:'moth', time:35},
   {kind:'ace', time:44}, {kind:'courier', time:54}
@@ -220,8 +221,8 @@ const types = {
   captain: {melee:true,stride:2.55,name:'Rime Captain', defeatCue:'captain-down', volleyArmor:true, hp:136, size:2.25, breach:18},
   lobber:  {name:'Parcel Lobber', defeatCue:'lobber-down', hp:22, size:2.2, breach:10},
   pincer:  {stride:3.0,name:'Frost Pincer', defeatCue:'pincer-down', volleyArmor:true, hp:16, size:1.3, breach:5},
-  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:16, size:1, breach:15},
-  ace:     {name:'Bellwing Ace', defeatCue:'ace-down', flying:true, volleyArmor:true, hp:24, size:1.4, breach:5},
+  moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:20, size:1, breach:15},
+  ace:     {name:'Bellwing Ace', defeatCue:'ace-down', flying:true, volleyArmor:true, hp:28, size:1.4, breach:5},
   courier: {name:'Twin-Tail Courier', defeatCue:'courier-down', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
   decoy:   {name:'Courier decoy', defeatCue:'decoy-down', flying:true, hp:1, size:.65, breach:0},
   golden:  {elite:true,name:'Golden Imp', defeatCue:'recruit', hp:6, size:1.1, breach:5},
@@ -317,8 +318,8 @@ function enemy(x,z,kind='imp') {
       healthLayer.appendChild(e.bar);
     }
     if (kind==='ace') {
-      e.gunTimer=.7;e.burstLeft=0;
-      e.diveAfter=1.4+Math.random()*1.8;
+      e.gunTimer=.5;e.burstLeft=0;
+      e.diveAfter=1.4+Math.random()*1.4;
     }
     if (kind==='moth') {e.evadeAfter=0;e.dodgeX=x;}
     if (kind === 'lobber') e.cooldown = 1.5;
@@ -661,7 +662,8 @@ function movePatrol(e, dt) {
       e.o.rotation.copy(e.steering);
     }
   }
-  if ((e.kind==='courier' || e.kind==='decoy') && !e.bombDropped && pos.z>=3) {
+  // Separate the main drop from the decoys. Each landing ring stays fixed.
+  if (!e.bombDropped && ((e.kind==='courier' && pos.z>=1) || (e.kind==='decoy' && pos.z>=-2))) {
     dropFlybyBomb(e);
     e.bombDropped=true;
     report.event(elapsed,e.kind==='courier' ? 'Courier released its bomb' : 'Decoy released its bomb');
@@ -673,9 +675,9 @@ function flightPoseTime(e) {
 function moveMoth(e,dt) {
   const p=e.o.position;
   const oldX=p.x;
-  if (p.z>=3) {
-    p.x=T.MathUtils.damp(p.x,0,3,dt);
-    p.y=Math.max(.1,1.65*(14-p.z)/11);
+  if (p.z>=mothDiveZ) {
+    // Commit to the lane it evaded into instead of turning back across the firing line.
+    p.y=Math.max(.1,1.45*(14-p.z)/(14-mothDiveZ));
     e.steering.x=T.MathUtils.damp(e.steering.x,.48,4,dt);
   } else {
     const diagonal=e.entryX-e.side*Math.min(4.8,Math.max(0,e.age-1)*1.35);
@@ -692,9 +694,9 @@ function moveMoth(e,dt) {
       if (threat) {
         const dx=p.x-threat.x;
         let side=Math.abs(dx)<.12 ? e.side : Math.sign(dx);
-        if (Math.abs(threat.x+1.45*side)>5.2) side*=-1;
-        e.dodgeX=threat.x+1.45*side;
-        e.evadeAfter=e.age+.85;
+        if (Math.abs(threat.x+2*side)>5.2) side*=-1;
+        e.dodgeX=threat.x+2*side;
+        e.evadeAfter=e.age+.65;
         cue('ribbon-flutter');
       }
     }
@@ -763,16 +765,16 @@ function moveAce(e,dt) {
   if (e.crossing && e.crossing.started===null) return;
   e.gunTimer-=dt;
   if (e.gunTimer>0) return;
-  if (!e.burstLeft) {e.burstLeft=5;e.aim=aimAtCrew();}
+  if (!e.burstLeft) {e.burstLeft=6;e.aim=aimAtCrew();}
   const o=new T.Mesh(box,tracerMaterial);
   o.position.copy(pos);o.position.y+=.55;o.position.z+=.6;
-  const velocity=e.aim.clone().sub(o.position).normalize().multiplyScalar(24);
+  const velocity=e.aim.clone().sub(o.position).normalize().multiplyScalar(29);
   o.scale.set(.09,.09,.55);
   o.lookAt(e.aim);scene.add(o);
   aceRounds.push({o,velocity});
   cue('ace-shot');
   e.burstLeft--;
-  e.gunTimer=e.burstLeft ? .13 : 1.2;
+  e.gunTimer=e.burstLeft ? .11 : .8;
 }
 function updateAceRounds(dt) {
   for (let i=aceRounds.length-1;i>=0;i--) {
@@ -844,12 +846,13 @@ function trackPayload(o,origin,target,hazard,duration,radius,arc,owner) {
 function dropFlybyBomb(e) {
   const small=e.kind==='decoy';
   const origin=e.o.position.clone();origin.y+=.65;
-  const target=aimAtCrew();
+  const radius=small ? .52 : .9;
+  const target=aimAtCrew(radius);
   target.y=.2;
   const width=small ? .24 : .38;
   const bomb=mesh(sphere,0x4c5860,origin.x,origin.y,origin.z,width,small ? .31 : .48,width);
   mesh(box,0xe4ab53,0,.8,0,.6,.3,1.65,bomb);
-  trackPayload(bomb,origin,target,small?'Decoy bomb':'Courier bomb',small ? 1.05 : 1.25,small ? .43 : .85,.35);
+  trackPayload(bomb,origin,target,small?'Decoy bomb':'Courier bomb',small ? 1 : 1.1,radius,.35);
   cue('bomb-release');
 }
 function removeParcel(index) {
@@ -1608,7 +1611,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     e.cooldown -= dt;
     if (e.cooldown <= 0) {launchParcel(e); e.cooldown = 3.8;}
   }
-  if (e.kind==='moth' && e.o.position.z>=3) speed=9.5;
+  if (e.kind==='moth') speed=e.o.position.z>=mothDiveZ ? 12.5 : 6.6;
   if (e.diveTarget) speed=e.diveSpeed;
   if (e.kind==='decoy') speed=8;
   const oldX=e.o.position.x,oldZ=e.o.position.z;
