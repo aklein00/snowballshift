@@ -73,6 +73,8 @@ let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-bat
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer,mobile)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, prepareBridge(){}, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
+s=s.replace("'./shift-rewards.js'",JSON.stringify(new URL('dist/shift-rewards.js',root).href));
+s=s.replace("'./boss-armor.js'",JSON.stringify(new URL('dist/boss-armor.js',root).href));
 s+=`
 export function check(assert, voices) {
   const scales=[];
@@ -236,7 +238,7 @@ export function check(assert, voices) {
   lowerTo(secondSplash,9);
   assert.ok(splashLine().endsWith('9 / 252 HP'));
   lowerTo(secondSplash,0);
-  lowerTo(offer(),1); // Wider splash is a separate reward.
+  lowerTo(offer(),1); // Specializations are separate from the splash unlock.
   assert.ok(splashLine().endsWith('0 / 252 HP (cleared)'));
   bullets.length=0;enemy(0,9.5);shot=10;step();
   assert.equal(state,'ended');assert.ok(savedReport.includes(splashLine()));
@@ -352,7 +354,7 @@ export function check(assert, voices) {
 
   // Fire into a cluster after each earned upgrade, with two monsters in one file.
   start();
-  for (let tier = 0; tier <= 4; tier++) {
+  for (let tier = 0; tier <= 3; tier++) {
     if (tier) {
       gate(4.6, -12, 'crate');
       const target = gates.at(-1);
@@ -367,17 +369,90 @@ export function check(assert, voices) {
     const widerOnly=enemy(-1.17,8);
     shoot();
     const round = bullets.at(-1);
-    assert.equal(round.speed, [12,24,38,38,38][tier]);
+    assert.equal(round.speed, [12,24,38,38][tier]);
     indexTargets(.04);
     assert.ok(advanceBullet(round, .04));
     assert.ok(!enemies.includes(lead));
     assert.equal(enemies.includes(neighbor), tier < 3);
     assert.equal(enemies.includes(trailing), tier < 3);
-    assert.equal(enemies.includes(widerOnly),tier<4);
+    assert.ok(enemies.includes(widerOnly));
     for (const survivor of [neighbor, trailing, widerOnly]) {
       if (enemies.includes(survivor)) popEnemy(enemies.indexOf(survivor));
     }
   }
+
+  // Earn both possible sides through real crates, including a formation
+  // wide enough that individual elves could otherwise pick both gates.
+  for(const side of [-1,1]) {
+    start();while(count<20)recruit();
+    while(gates.length)clearGate(0);
+    upgrades=3;
+    for(let tier=4;tier<=7;tier++){
+      lowerTo(offer(),0);
+      assert.equal(fork.length,2);
+      assert.notEqual(fork[0].kind,fork[1].kind);
+      if(tier>4)assert.equal(fork[0].kind,weapon);
+      const selected=fork[side<0?0:1];
+      const other=fork[side<0?1:0];
+      team.position.x=side*1.9;moveFork(2.8);
+      assert.ok(selected.arrow.visible && !other.arrow.visible);
+      moveFork(.3);assert.equal(weapon,selected.kind);
+      assert.equal(fork,null);assert.ok(!selected.o.parent && !other.o.parent);
+      assert.equal(upgrades,tier);
+      if(tier===6)assert.equal(offered.size,4);
+    }
+  }
+  for (const kind of Object.keys(weapons)){
+    start();upgrades=4;weapon=kind;enemies.length=0;
+    while(gates.length)clearGate(0);
+    shoot();const round=bullets[0];
+    assert.equal(bullets.length,kind==='twin'?2:1);
+    assert.equal(round.volley.weapon,kind);
+    const offerCard=offer(),full=offerCard.hp;
+    for(let i=0;i<(kind==='twin'?9:kind==='coal'?4:6);i++)hitCrate(offerCard,kind);
+    assert.equal(offerCard.hp,full-6);
+    if(kind==='rail'){
+      const a=enemy(-.2,8),b=enemy(-.2,5);
+      weapon='coal';indexTargets(.04);
+      assert.ok(!advanceBullet(round,.04));assert.equal(round.pierced,a);
+      assert.ok(!enemies.includes(a) && enemies.includes(b));
+      for(let i=0;i<5 && enemies.includes(b);i++){
+        indexTargets(.04);advanceBullet(round,.04);
+      }
+      assert.ok(!enemies.includes(b));
+    }else if(kind==='twin'){
+      assert.equal(bullets[0].volley,bullets[1].volley);
+      assert.ok(bullets[0].o.position.x<bullets[1].o.position.x);
+      const xs=bullets.map(b=>b.o.position.x);
+      for(const b of bullets)advanceBullet(b,.01);
+      assert.deepEqual(bullets.map(b=>b.o.position.x),xs);
+    }else if(kind==='coal'){
+      const direct=enemy(0,2),nearby=enemy(1.3,2);
+      assert.ok(round.speed<38);
+      hitMonster(enemies.indexOf(direct),round.radius,round.volley);
+      assert.ok(!enemies.includes(nearby));
+    }else{
+      const tank=enemy(0,1,'shield');
+      damageMonster(0,1,round.volley);damageMonster(0,1,round.volley);
+      assert.equal(tank.shieldHits,2);
+      damageMonster(0,1,{weapon:'ice'});assert.equal(tank.shieldHits,3);
+      const hpBefore=tank.hp;
+      damageMonster(0,1,{weapon:'ice'});assert.ok(tank.hp<hpBefore-1);
+    }
+  }
+  start();assert.ok(!weapon && !fork && !offered.size);
+  while(gates.length)clearGate(0);
+  gate(-4.6,-10,'crew');elapsed=30;updateRewards(0);
+  assert.equal(sleigh,null);
+  hp=96;updateRewards(0);assert.ok(sleigh.o.position.x>0);
+  const sleighBefore=sleigh.o;
+  team.position.x=sleigh.o.position.x;updateRewards(19.5/4.2);
+  assert.equal(hp,100);assert.equal(sleigh,null);assert.ok(!sleighBefore.parent);
+  hp=40;elapsed=59;updateRewards(0);assert.equal(sleigh,null);
+  elapsed=60;updateRewards(0);updateRewards(19.5/4.2);
+  assert.equal(hp,50);assert.equal(sleigh,null);
+  elapsed=90;updateRewards(0);team.position.x=-4.6;updateRewards(6);
+  assert.equal(hp,50);assert.equal(sleigh,null);
 
   // Both fast shots cross a band boundary before the next index rebuild.
   // The second must pass through the first casualty to reach the next imp.
@@ -468,13 +543,44 @@ export function check(assert, voices) {
     while (elapsed-boss.sweep.impactAt<bossSweepTiming.warning-.04) tick();
     assert.equal(count,5); // Standing on the warning is safe.
     team.position.x=side<0 ? 0 : -5;
-    while (boss.sweep && elapsed<6) tick();
+    let peakRidge=0;
+    while (boss.sweep && elapsed<6) {
+      tick();
+      for(const batch of fissure.mesh.children) {
+        assert.ok(batch.count<=batch.instanceMatrix.count);
+        assert.ok(batch.count<=batch.instanceColor.count);
+      }
+      peakRidge=Math.max(peakRidge,fissure.mesh.children[0].count);
+    }
+    assert.equal(peakRidge,50);
     assert.ok(!boss.sweep && !fissure.mesh.visible);
     assert.equal(count,side<0 ? 4 : 5);
     assert.equal(report.losses['Snowboss ice sweep']||0,side<0 ? 1 : 0);
     damageMonster(index,1);assert.ok(!boss.sweep);
   }
   start();
+  for(const dodge of [false,true]){
+    start();enemies.length=0;while(count<12)recruit();
+    const chief=enemy(0,5,'boss');
+    const max=types.boss.hp;
+    damageMonster(0,.35*max-1);assert.equal(chief.phase,1);
+    damageMonster(0,1);assert.equal(chief.phase,2);
+    assert.ok(chief.sweep && chief.armor);
+    damageMonster(0,.30*max);assert.equal(chief.phase,3);
+    assert.equal(chief.armor,null);assert.equal(enemies.length,13);
+    assert.ok(enemies.slice(1).every(e=>e.kind==='imp'));
+    team.position.x=-chief.sweep.side*5;
+    while(!chief.charge && elapsed<6){elapsed+=1/60;moveMelee(chief,1/60);}
+    assert.ok(chief.charge && !fissure.mesh.visible);
+    const marker=chief.charge.marker;
+    if(dodge)team.position.x*=-1;
+    for(let i=0;i<90;i++){elapsed+=1/60;moveMelee(chief,1/60);}
+    assert.equal(count,dodge ? 12 : 10);assert.ok(!marker.parent);
+    assert.ok(!chief.charge && !chief.chargePending);
+    assert.equal(report.events.filter(e=>e.includes('Snowboss charged')).length,1);
+    assert.equal(music.playbackRate,1.12);
+  }
+  start();assert.equal(music.playbackRate,1);
   const interrupted=enemy(-2,-10,'boss');
   damageMonster(enemies.indexOf(interrupted),types.boss.hp/2);
   for(let i=0;i<100;i++){elapsed+=1/60;moveMelee(interrupted,1/60);}
@@ -533,7 +639,7 @@ export function check(assert, voices) {
     for (const edge of [-4.6,4.6]) {
       start();team.position.x=xTarget=edge;
       for(let i=0;i<4;i++) recruit();
-      const chief=enemy(0,kind==='boss' ? -42 : -26,kind);
+    const chief=enemy(0,kind==='boss' ? -22 : -26,kind);
       const stepChief=()=>{elapsed+=1/60;moveMelee(chief,1/60);};
       const walk=poseSequence(kind+'Walk').poses;
       assert.ok(walk.some(p=>p.geometry===enemyPose(chief,elapsed)));

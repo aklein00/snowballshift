@@ -168,6 +168,11 @@ export function soundEnabled(value) {
   syncMusic();
 }
 
+export function bossMusic(phase) {
+  const track=assets.get(score);
+  if(track)track.playbackRate=phase===3 ? 1.12 : phase===2 ? 1.06 : 1;
+}
+
 export function playing(value, restart = false) {
   resultSound?.pause();
   resultSound = null;

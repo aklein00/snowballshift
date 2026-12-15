@@ -38,3 +38,5 @@
 #stage.victory .hud,#stage.victory .wave,#stage.victory #enemyHealth{opacity:0;pointer-events:none;transition:opacity .18s}
 #stage.victory #overlay{background:linear-gradient(180deg,rgba(9,34,41,.08) 8%,rgba(11,41,47,.12) 24%,rgba(7,36,40,.72) 43%,rgba(6,35,38,.72) 73%,rgba(11,42,42,.40));animation:victory-result .26s steps(4,end) both}
 @keyframes victory-result{from{opacity:0}to{opacity:1}}
+.enemy-health.snowboss-health {height:7px}
+.snowboss-health::after {content:"";position:absolute;inset:0 35%;border-inline:1px solid #142a39}
