@@ -376,7 +376,7 @@ function moveBossSweep(e,dt) {
   const t=T.MathUtils.clamp((sinceImpact-warning)/travel,0,1);
   const edgeX=T.MathUtils.lerp(sweep.lane,-sweep.side*1.4,t);
   if (sinceImpact<=warning+travel) {
-    fissure.draw(sweep.lane,pos.z+sweep.handZ,edgeX,Math.min(1,sinceImpact/.4),t>0);
+    fissure.draw(sweep.lane,pos.z+sweep.handZ,edgeX,sinceImpact,warning);
     if (t>0 && !sweep.hit && hitCrew({x:edgeX,z:team.position.z+1.4},.46,2,'Snowboss ice sweep',false,1)) {
       sweep.hit=true;
       protectedUntil=elapsed+CONTACT_GRACE;
@@ -493,7 +493,8 @@ function eliteEncounter() {
 const elitePoses = new Map();
 function prepareElite(e) {
   if (!elitePoses.has(e.kind)) {
-    elitePoses.set(e.kind,[1,2,3,4].map(frame=>actor(e.kind,frame).geometry));
+    const frames=e.kind==='golden' ? poseSequence('imp').poses.length : 4;
+    elitePoses.set(e.kind,Array.from({length:frames},(_,i)=>actor(e.kind,i+1).geometry));
   }
   e.poses=elitePoses.get(e.kind);
   e.entryX=e.o.position.x;
@@ -525,7 +526,7 @@ function moveElite(e,dt) {
   const pos=e.o.position, model=e.o.children[0];
   const age=elapsed-e.enteredAt;
   let speed=4.7;
-  let pose=Math.floor(age*8)%4;
+  let pose=Math.floor(age*8)%e.poses.length;
   if (e.kind==='golden') {
     speed=6.3;
     pos.x=e.entryX*Math.cos(Math.min(1,age/4.6)*Math.PI);
