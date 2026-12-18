@@ -22,7 +22,7 @@
               linear-gradient(0deg, #102827, transparent 13%);
 }
 .splash-hero h1, .hero-copy { position: relative; grid-column: 1; }
-.splash-hero h1 { width: clamp(196px, 18vw, 300px); margin: 0 0 22px; }
+.splash-hero h1 { width: clamp(256px, 25vw, 420px); margin: 0 0 22px; }
 .splash-hero h1 img { display: block; width: 100%; height: auto; }
 .hero-copy { padding-inline: 24px; }
 .splash .eyebrow{color:#d8ba7e;font-size:10px;line-height:1.7;letter-spacing:2px}.splash h1,.splash h2,.splash h3{font-family:'Berkshire Swash',Georgia,serif;font-weight:400;letter-spacing:-1px}
@@ -46,7 +46,7 @@
   display: flex;
   align-items: center;
 }
-.splash-hero h1 img { width: 34%; margin: 0 0 8% 4%; }
+.splash-hero h1 img { width: 37%; margin: 0 0 12% 3%; }
 .hero-copy { margin-top: 18px; padding-inline: 16px; }
 .splash .hero-copy h2 { font-size: clamp(25px, 7vw, 36px); }
 .splash .hero-copy .eyebrow { font-size: 9px; letter-spacing: 1.3px; }
