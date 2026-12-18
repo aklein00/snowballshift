@@ -41,17 +41,48 @@
 .enemy-health.snowboss-health {height:7px}
 .snowboss-health::after {content:"";position:absolute;inset:0 35%;border-inline:1px solid #142a39}
 
-#overlay:has(.start-logo) { padding-top: 128px; }
+/* Keep the entire bridge in view on the portrait title screen. The result
+   screen replaces the logo, restoring the standard gameplay overlay. */
+#overlay:has(.start-logo) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1.32fr) auto auto;
+  grid-template-columns: 100%;
+  justify-items: center;
+  padding: 22px 0;
+  background: linear-gradient(#02102b, #05265b 48%, #102439 78%, #081c2d);
+}
+#overlay:has(.start-logo)::before {
+  content: "";
+  grid-area: 3 / 1;
+  align-self: center;
+  justify-self: end;
+  width: 116%;
+  aspect-ratio: 1672 / 941;
+  background: url("art/snowy-shift-bridge.webp") center / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 19%, black 85%, transparent);
+}
+#overlay:has(.start-logo) .badge { grid-row: 1; }
 #overlay h2:has(.start-logo) {
-  width: min(80%, 268px);
+  position: relative;
+  grid-row: 2;
+  width: min(78%, 295px);
+  height: 100%;
   min-height: 0;
-  margin: 18px 0 14px;
+  margin: 0;
+  padding: 10px 0;
 }
 .start-logo {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 3px 5px #08272499);
+  filter: drop-shadow(0 3px 5px #02112699);
 }
+#overlay:has(.start-logo) .primary { grid-row: 4; position: relative; }
+#overlay:has(.start-logo) small { grid-row: 5; }
 #overlay p:empty { display: none; }
+@media (max-height: 740px) {
+  #overlay:has(.start-logo) { padding-block: 12px; }
+  #overlay:has(.start-logo)::before { width: 108%; }
+  #overlay:has(.start-logo) .primary { margin-block: 10px 12px; }
+}
