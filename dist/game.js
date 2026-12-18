@@ -1,6 +1,5 @@
 import {createVictoryFinale,bellLeadIn,resultsTime} from './victory-finale.js';
 import * as T from './vendor/three.module.js';
-import {weapons,choiceGate,repairSleigh} from './shift-rewards.js';
 import {fitArmor} from './boss-armor.js';
 import {bossMusic,cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
 import { sceneBatches } from './scene-batches.js';
@@ -226,7 +225,6 @@ const types = {
   moth:    {name:'Ribbon Moth', defeatCue:'moth-down', flying:true, volleyArmor:true, hp:20, size:1, breach:15},
   ace:     {name:'Bellwing Ace', defeatCue:'ace-down', flying:true, volleyArmor:true, hp:28, size:1.4, breach:5},
   courier: {name:'Twin-Tail Courier', defeatCue:'courier-down', flying:true, volleyArmor:true, hp:52, size:1.45, breach:5},
-  decoy:   {name:'Courier decoy', defeatCue:'decoy-down', flying:true, hp:1, size:.65, breach:0},
   golden:  {elite:true,name:'Golden Imp', defeatCue:'recruit', hp:6, size:1.1, breach:5},
   mimic:   {elite:true,name:'Gift Mimic', defeatCue:'overdrive-bell', hp:12, size:1.4, breach:8},
   engineer:{elite:true,name:'Ice Engineer', defeatCue:'banner-frost', hp:14, size:1.35, breach:5},
@@ -263,12 +261,9 @@ frostPaint.emissive.setHex(0x065889);
 const shieldPaint=[enemyPaint,crackedShieldPaint(enemyPaint,1),crackedShieldPaint(enemyPaint,2)];
 const fissure=iceFissure();
 scene.add(fissure.mesh);
-const decoyPaint=enemyPaint.clone();
-decoyPaint.color.setHex(0x82bbce);
-decoyPaint.emissive.setHex(0x326981);
 function enemyModel(kind) {
-  const model=actor(kind==='decoy'?'courier':kind);
-  model.material=kind==='decoy'?decoyPaint:enemyPaint;
+  const model=actor(kind);
+  model.material=enemyPaint;
   model.renderOrder=1;
   return model;
 }
@@ -312,13 +307,11 @@ function enemy(x,z,kind='imp') {
     if (!model.geometry.boundingBox) model.geometry.computeBoundingBox();
     e.restBounds=model.geometry.boundingBox;
     o.add(model); scene.add(o);
-    if (kind!=='decoy') {
-      e.bar=document.createElement('div');
-      e.bar.className='enemy-health';
-      e.fill=document.createElement('i');
-      e.bar.appendChild(e.fill);
-      healthLayer.appendChild(e.bar);
-    }
+    e.bar=document.createElement('div');
+    e.bar.className='enemy-health';
+    e.fill=document.createElement('i');
+    e.bar.appendChild(e.fill);
+    healthLayer.appendChild(e.bar);
     if(kind==='boss'){
       e.phase=1;
       e.armor=fitArmor(model,portals.bossCollapse);
@@ -536,7 +529,7 @@ function eliteEncounter() {
   if (elapsed>slot.time+1 || enemies.some(e=>types[e.kind].elite)) return;
   // An elite can join a patrol, but avoid stacking heavy threats on a
   // depleted crew. Small crews get a chance to chase reinforcements.
-  const pressure = enemies.filter(e=>e.kind!=='imp' && e.kind!=='shield' && e.kind!=='decoy').length;
+  const pressure = enemies.filter(e=>e.kind!=='imp' && e.kind!=='shield').length;
   const budget = count<7 || hp<=25 ? 0 : count<15 ? 2 : 3;
   if (pressure>=3) return;
   const cost = slot.kind==='beast' ? 2 : 1;
@@ -563,6 +556,8 @@ function prepareElite(e) {
     const frames=e.kind==='golden' ? poseSequence('imp').poses.length : 4;
     elitePoses.set(e.kind,Array.from({length:frames},(_,i)=>actor(e.kind,i+1).geometry));
   }
+  // Lift the silhouettes above the imp ranks without widening hit boxes.
+  e.o.scale.setScalar(e.kind==='beast' ? 1.4 : 1.58);
   e.poses=elitePoses.get(e.kind);
   e.entryX=e.o.position.x;
   e.bar.hidden=e.kind==='mimic';
@@ -686,7 +681,7 @@ function fieldPatrol() {
   } else {
     const x=kind==='courier' ? -4*side : kind==='ace' ? 0 : side*1.8;
     const unit=enemy(x,patrolEntryZ,kind);
-    Object.assign(unit,{age:0,entryX:x,side,decoys:0});
+    Object.assign(unit,{age:0,entryX:x,side});
   }
   report.event(elapsed,types[kind].name+' patrol enters');
 }
@@ -705,20 +700,6 @@ function movePatrol(e, dt) {
     pos.x=e.side*Math.min(4,-4+e.age*1.2);
     pos.y=2.1;
     e.steering.y=e.side*.23;
-    const earlyDecoy=e.enteredAt>=90 && count>=20 && e.decoys===0;
-    const releaseZ=earlyDecoy ? -22 : -12+e.decoys*8;
-    if (e.decoys<2 && pos.z>=releaseZ) {
-      const d=enemy(pos.x,pos.z-.7,'decoy');
-      Object.assign(d,{age:0,entryX:pos.x,side:e.decoys ? -1 : 1});
-      d.o.scale.setScalar(.57);
-      d.o.position.y=1.75;
-      if (earlyDecoy && pos.z< -12) report.event(elapsed,'Courier launched its first decoy early');
-      e.decoys++;
-      e.releasedAt=elapsed;
-    }
-  } else if (e.kind==='decoy') {
-    pos.x=T.MathUtils.clamp(e.entryX+e.side*.9*e.age,-5.3,5.3);
-    pos.y=1.75;
   }
   if (e.steering) {
     // Hold the visible bank while the flight path and steering keep advancing.
@@ -728,11 +709,11 @@ function movePatrol(e, dt) {
       e.o.rotation.copy(e.steering);
     }
   }
-  // Separate the main drop from the decoys. Each landing ring stays fixed.
-  if (!e.bombDropped && ((e.kind==='courier' && pos.z>=1) || (e.kind==='decoy' && pos.z>=-2))) {
+  if (e.kind==='courier' && !e.bombDropped && pos.z>=1) {
     dropFlybyBomb(e);
     e.bombDropped=true;
-    report.event(elapsed,e.kind==='courier' ? 'Courier released its bomb' : 'Decoy released its bomb');
+    e.releasedAt=elapsed;
+    report.event(elapsed,'Courier released its bomb');
   }
 }
 function flightPoseTime(e) {
@@ -910,15 +891,13 @@ function trackPayload(o,origin,target,hazard,duration,radius,arc,owner) {
   parcels.push({o,marker,origin,target,hazard,duration,radius,arc,owner,age:0,trail:0});
 }
 function dropFlybyBomb(e) {
-  const small=e.kind==='decoy';
   const origin=e.o.position.clone();origin.y+=.65;
-  const radius=small ? .52 : .9;
+  const radius=.9;
   const target=aimAtCrew(radius);
   target.y=.2;
-  const width=small ? .24 : .38;
-  const bomb=mesh(sphere,0x4c5860,origin.x,origin.y,origin.z,width,small ? .31 : .48,width);
+  const bomb=mesh(sphere,0x4c5860,origin.x,origin.y,origin.z,.38,.48,.38);
   mesh(box,0xe4ab53,0,.8,0,.6,.3,1.65,bomb);
-  trackPayload(bomb,origin,target,small?'Decoy bomb':'Courier bomb',small ? 1 : 1.1,radius,.35);
+  trackPayload(bomb,origin,target,'Courier bomb',1.1,radius,.35);
   cue('bomb-release');
 }
 function removeParcel(index) {
@@ -1009,73 +988,6 @@ function spawnDrop(kind,x,z) {
   drops.push({o,kind});
 }
 const pickupGold = new T.MeshBasicMaterial({color:0xffce58});
-// A cleared tier-four or later crate buys a fork. The crew center selects
-// one side as the posts reach the front, even if elves occupy both lanes.
-let weapon=null,fork=null,sleigh=null,nextRepair=30;
-const weaponOrder=Object.keys(weapons);
-const offered=new Set();
-function offerWeapons() {
-  const first=weapon || weaponOrder[Math.floor(Math.random()*weaponOrder.length)];
-  let others=weaponOrder.filter(k=>k!==first && !offered.has(k));
-  if (!others.length) others=weaponOrder.filter(k=>k!==first);
-  const second=others[Math.floor(Math.random()*others.length)];
-  offered.add(first);offered.add(second);
-  const startZ=sleigh ? Math.min(-5,sleigh.o.position.z-8) : -5;
-  fork=[first,second].map((kind,i)=>{
-    const o=choiceGate(kind);
-    o.position.set(i ? 2.03 : -2.03,0,startZ);
-    scene.add(o);
-    return {kind,o,arrow:o.getObjectByName('selected')};
-  });
-  report.event(elapsed,'Choice '+weapons[first].name+' / '+weapons[second].name);
-  moveFork(0);
-}
-function moveFork(dt) {
-  const selected=team.position.x<0 ? 0 : 1;
-  for(const [i,g] of fork.entries()){
-    g.o.position.z+=dt*4.8;
-    g.arrow.visible=i===selected;
-    g.arrow.position.y=3.34+.08*Math.sin(elapsed*6);
-  }
-  if (fork[0].o.position.z<9.5) return;
-  weapon=fork[selected].kind;
-  const reward=weapons[weapon].name;
-  report.event(elapsed,'upgrade '+upgrades+' ('+reward+')');
-  toast(reward);cue('upgrade-chime');
-  for(const g of fork)scene.remove(g.o);
-  fork=null;
-}
-function clearRewards() {
-  if(fork)for(const g of fork)scene.remove(g.o);
-  if(sleigh)scene.remove(sleigh.o);
-  fork=sleigh=null;
-}
-function updateRewards(dt) {
-  if(fork)moveFork(dt);
-  if (!sleigh && !fork && hp<100 && elapsed>=nextRepair && elapsed<106) {
-    // Match a moving gate's arrival, keeping the two rewards on opposite sides.
-    const rival=gates.find(g=>g.o.position.z>=-14 && g.o.position.z<=-7 && !g.ice?.visible);
-    if(rival) {
-      const o=repairSleigh();
-      o.position.set(rival.type==='crew' ? 2.25 : -2.25,.08,rival.o.position.z);
-      scene.add(o);sleigh={o,speed:rival.type==='crew'?4.2:3.6};
-      report.event(elapsed,'Repair sleigh opposite '+rival.type);
-      nextRepair=elapsed+30;
-    }
-  }
-  if(!sleigh)return;
-  const {o,speed}=sleigh;
-  o.position.z+=dt*speed;o.position.y=.14+.06*Math.cos(6*elapsed);
-  const caught=o.position.z>=9 && o.position.z<=11.5 && Math.abs(team.position.x-o.position.x)<1.32;
-  if(caught){
-    const gain=Math.min(10,100-hp);hp+=gain;
-    report.event(elapsed,'Workshop repaired +'+gain);
-    glowPuff(o.position.x,1,10,2,.35);cue('recruit');portals.santa.react('good');
-    toast('Workshop +'+gain+'%');
-  }
-  if(caught || o.position.z>14){scene.remove(o);sleigh=null;}
-}
-
 function freezeGates() {
   frozenUntil = elapsed + 5;
   for (const g of gates) if (g.type === 'crew') setGateIce(g,true);
@@ -1225,7 +1137,7 @@ function revealResult(){
 }
 function finish(win,defeatedBoss){
   if(state!=='playing')return;
-  clearChains();clearRewards();clearBossEffects();
+  clearChains();clearBossEffects();
   state=win?'celebrating':'ended';
   fissure.mesh.visible=false;protectedUntil=0;showContactGrace();
   outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';
@@ -1261,8 +1173,8 @@ function clearBossEffects(){
   for(const e of enemies)if(e.charge)scene.remove(e.charge.marker);
 }
 function start(){
-  clearBossEffects();offered.clear();
-  clearChains();clearRewards();weapon=null;nextRepair=30;
+  clearBossEffects();
+  clearChains();
   encounters=rollEncounters();
   stage.className='';victory.reset();fissure.mesh.visible=false;portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
@@ -1270,7 +1182,7 @@ healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,aceRounds,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';}
 function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
-$('start').onclick=()=>{cue('ui-confirm');start()};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};
+$('start').onclick=()=>{start();cue('ui-confirm')};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};
 window.addEventListener('keydown',e=>{
   if($('doc').open)return;
   if(e.key==='Enter' && state==='ended'){
@@ -1306,7 +1218,7 @@ function boxBatch(material, debris=false) {
       if (debris && item.color === undefined) continue;
       item.o.updateMatrix();
       batch.setMatrixAt(n,item.o.matrix);
-      batch.setColorAt(n,tint.setHex(item.color ?? 0xffffff));
+      if (debris) batch.setColorAt(n,tint.setHex(item.color));
       n++;
     }
     batch.count = n;
@@ -1320,22 +1232,17 @@ const syncDebris=boxBatch(mat(0xffffff),true);
 const spareRounds=[];
 function shoot() {
   lastVolley = elapsed;
-  // Snapshot the build so rounds already in flight never switch effects.
-  const volley={weapon};
-  const speed=upgrades===0 ? 12 : upgrades===1 ? 24 : weapon==='coal' ? 28 : 38;
-  const barrels=weapon==='twin' ? 2 : 1;
-  const rank=weapon ? upgrades-4 : 0;
-  for (const elf of team.children) for(let barrel=0;barrel<barrels;barrel++) {
+  const volley={};
+  const speed = upgrades === 0 ? 12 : upgrades === 1 ? 24 : 38;
+  for (const elf of team.children) {
     const bx=team.position.x+elf.position.x-.2;
     const bz=team.position.z+elf.position.z-.7;
     const round=spareRounds.pop() || {o:new T.Object3D()};
     const o=round.o;
-    o.position.set(bx+(barrels===1 ? 0 : barrel ? .23 : -.23),elf.position.y+elf.userData.shotHeight-.18*elf.morphTargetInfluences[0],bz);
-    if(weapon==='coal')o.scale.set(.16,.16,.24);
-    else o.scale.set(.057,.057,weapon==='rail' ? .55 : .26);
-    round.color=weapons[weapon]?.tint ?? 0xffffff;
-    round.speed=speed;round.volley=volley;round.pierced=null;
-    round.radius=upgrades<3 ? 0 : (weapon==='coal' ? 1.45 : .92)+.08*rank;
+    o.position.set(bx,elf.position.y+elf.userData.shotHeight-.18*elf.morphTargetInfluences[0],bz);
+    o.scale.set(.057,.057,.26);
+    round.speed=speed;round.volley=volley;
+    round.radius=upgrades < 3 ? 0 : .92 + .1 * (upgrades - 3);
     bullets.push(round);
   }
   fireWeapon(upgrades, elapsed < rapidUntil);
@@ -1410,7 +1317,7 @@ function clearChains() {
 
 function popEnemy(i) {
   const e = enemies[i];
-  if (e.kind!=='imp' && e.kind!=='decoy') report.encounter(types[e.kind].name,elapsed-e.enteredAt,false);
+  if (e.kind!=='imp') report.encounter(types[e.kind].name,elapsed-e.enteredAt,false);
   e.bar?.remove();
   const finalBoss = e.kind === 'boss';
   if(!finalBoss)burst(e.o.position.x,e.o.position.z,0xd8faff,3);
@@ -1424,7 +1331,6 @@ function popEnemy(i) {
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   if(!finalBoss && e.kind!=='ace')scene.remove(e.o);
   enemies.splice(i,1);
-  if (e.kind==='decoy') return;
   if (types[e.kind].elite) eliteReward(e);
   else if (e.kind==='ace' || e.kind==='lobber') wreck(e);
   kills += finalBoss ? 20 : 1;
@@ -1434,11 +1340,9 @@ function popEnemy(i) {
 function damageMonster(index, damage=1, volley) {
   if(state!=='playing')return;
   const monster = enemies[index];
-  if(volley?.weapon==='ice' && (monster.hitVolleys || monster.kind==='boss' || monster.kind==='lobber' || monster.kind==='shield' || monster.kind==='beast')) damage*=1.4;
   if(volley && monster.kind==='boss'){
-    // A coordinated volley still benefits from extra elves, with diminishing
-    // returns against plate armor. Slower weapons get a larger allowance.
-    const allowance=volley.weapon==='coal' ? 3.75 : volley.weapon==='twin' ? 3.33 : 2.5;
+    // Concentrated volleys face diminishing returns against plate armor.
+    const allowance=2.5;
     const prior=volley.bossDamage || 0;
     volley.bossDamage=prior+damage;
     const normal=Math.min(damage,Math.max(0,allowance-prior));
@@ -1453,8 +1357,8 @@ function damageMonster(index, damage=1, volley) {
       if (monster.shieldVolleys.has(volley)) return;
       monster.shieldVolleys.add(volley);
     }
-    damage=volley?.weapon==='ice' ? Math.min(2,3-monster.shieldHits) : 1;
-    monster.shieldHits+=damage;
+    damage=1;
+    monster.shieldHits++;
     monster.o.children[0].material=monster.frozenUntil>elapsed ? frostPaint : shieldPaint[monster.shieldHits] || enemyPaint;
     if (monster.shieldHits===3) {
       monster.brokenAt=elapsed;
@@ -1500,22 +1404,17 @@ function indexTargets(dt) {
 function hitMonster(index, radius, volley, nearby = enemies) {
   const target = enemies[index];
   const {x, z} = target.o.position;
-  const damage=volley?.weapon==='coal' ? 1.75 : volley?.weapon==='twin' ? .75 : 1;
-  damageMonster(index,types[target.kind].hp===1 ? 1 : damage,volley);
+  damageMonster(index,1,volley);
   if (!radius) return;
   for (let j = nearby.length - 1; j >= 0; j--) {
     const other = nearby[j];
     if (other !== target && other.hp > 0 && Math.hypot(other.o.position.x - x, other.o.position.z - z) <= radius) {
-      damageMonster(enemies.indexOf(other),types[other.kind].hp===1 ? 1 : damage,volley);
+      damageMonster(enemies.indexOf(other),1,volley);
     }
   }
 }
-function hitCrate(crate,kind) {
-  // Normalize crate damage to six points per elf per second, counting in
-  // sixths to avoid fractional readouts or drift across ammo changes.
-  const units=(crate.remainder || 0)+(kind==='coal' ? 9 : kind==='twin' ? 4 : 6);
-  crate.remainder=units%6;
-  crate.hp=Math.max(0,crate.hp-Math.floor(units/6));
+function hitCrate(crate) {
+  crate.hp--;
   if (crate.tier===3) report.observeSplashCrate(crate.hp);
   if (crate.hp > 0) {
     crate.counterDirty = true;
@@ -1525,12 +1424,7 @@ function hitCrate(crate,kind) {
   portals.santa.react('good');
   upgradeCrew();
   burst(crate.o.position.x, crate.o.position.z, 0xffc567, 16);
-  if(upgrades>=4) {
-    clearGate(gates.indexOf(crate));
-    offerWeapons();cue('ui-select');
-    return;
-  }
-  const reward = upgrades <= 2 ? 'Faster shots' : 'Splash rounds';
+  const reward = upgrades <= 2 ? 'Faster shots' : upgrades === 3 ? 'Splash rounds' : 'Wider splash';
   report.event(elapsed, 'upgrade '+upgrades+' ('+reward+')');
   toast(reward);
   cue('upgrade-chime');
@@ -1546,7 +1440,7 @@ function advanceBullet(bullet, dt) {
   const nearby = enemyBands.get(bandAt(fromZ)) ?? emptyBand;
   for (const enemy of nearby) {
     // A previous shot may already have removed this enemy from the scene.
-    if (enemy.hp <= 0 || enemy===bullet.pierced) continue;
+    if (enemy.hp <= 0) continue;
     const {o, s} = enemy;
     const depth = .8 * s + .4;
     if (Math.abs(pos.x - o.position.x) >= .6 * s + .18 || fromZ < o.position.z - depth) continue;
@@ -1561,19 +1455,14 @@ function advanceBullet(bullet, dt) {
     const {x,z} = crate.o.position;
     const contact = Math.min(fromZ, z + 1);
     if (Math.abs(pos.x - x) <= 1.65 && fromZ >= z - 1 && contact >= pos.z && contact > firstZ) {
-      hitCrate(crate,bullet.volley?.weapon);
+      hitCrate(crate);
       return true;
     }
   }
   if (target) {
     cue('impact');
     const splashTargets = bullet.radius ? enemyBands.get(bandAt(target.o.position.z)) : undefined;
-    hitMonster(enemies.indexOf(target),bullet.pierced ? 0 : bullet.radius,bullet.volley,splashTargets);
-    if(bullet.volley?.weapon==='rail' && !bullet.pierced) {
-      bullet.pierced=target;
-      pos.z=firstZ;
-      return false;
-    }
+    hitMonster(enemies.indexOf(target), bullet.radius, bullet.volley, splashTargets);
     return true;
   }
   return pos.z < -21;
@@ -1651,8 +1540,7 @@ function advanceGame(dt) {
   shot -= dt;
   if (shot < -1e-9) {
     shoot();
-    const cadence=weapon==='coal' ? 4 : weapon==='twin' ? 4.5 : 6;
-    shot += 1/(elapsed<rapidUntil ? cadence*1.5 : cadence);
+    shot += elapsed < rapidUntil ? 1/9 : 1/6;
   }
 spawn-=dt;
 if(elapsed<SHIFT_SECONDS-6 && spawn<=0) {
@@ -1685,7 +1573,7 @@ if (elapsed < SHIFT_SECONDS-6 && flankTimer <= 0) {
 gateTimer-=dt;
 if(gateTimer<=0 && elapsed<SHIFT_SECONDS-10) {
   if(count<25 && elapsed>=frozenUntil) gate(-4.6,-36,'crew');
-  if(upgrades<7 && !fork && !gates.some(g=>g.type==='crate')) gate(4.6,-21,'crate');
+  if(upgrades<7 && !gates.some(g=>g.type==='crate')) gate(4.6,-21,'crate');
   gateTimer=1.05;
 }
 if (elapsed >= nextShields && elapsed < SHIFT_SECONDS-8) {
@@ -1739,7 +1627,6 @@ for(let i=gates.length-1;i>=0;i--) {
   }
   if(collected || g.o.position.z>14) clearGate(i);
 }
-updateRewards(dt);
 if (bullets.length) indexTargets(dt);
 for (let i = bullets.length - 1; i >= 0; i--) {
   if (advanceBullet(bullets[i], dt)) {
@@ -1789,7 +1676,6 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   }
   if (e.kind==='moth') speed=e.o.position.z>=mothDiveZ ? 12.5 : 6.6;
   if (e.diveTarget) speed=e.diveSpeed;
-  if (e.kind==='decoy') speed=8;
   const oldX=e.o.position.x,oldZ=e.o.position.z;
   if (types[e.kind].elite) {
     speed=moveElite(e,dt);
@@ -1819,9 +1705,8 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     if (!count) {hud();finish(false);return;}
     continue;
   }
-  if ((e.kind==='decoy' && e.age>=3.5) ||
-      ((e.kind==='courier' || e.kind==='decoy') && e.o.position.z>14)) {
-    if (e.kind==='courier') report.event(elapsed,'Courier completed its flyby');
+  if (e.kind==='courier' && e.o.position.z>14) {
+    report.event(elapsed,'Courier completed its flyby');
     e.bar?.remove();scene.remove(e.o);enemies.splice(i,1);continue;
   }
   if (e.o.position.z > 8 && !types[e.kind].flying && !types[e.kind].melee && elapsed >= protectedUntil) {
@@ -1833,7 +1718,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     e.bar?.remove();
     const damage = types[e.kind].breach;
     report.breaches++;
-    if (e.kind!=='imp' && e.kind!=='decoy') report.encounter(types[e.kind].name,elapsed-e.enteredAt,true);
+    if (e.kind!=='imp') report.encounter(types[e.kind].name,elapsed-e.enteredAt,true);
     if (e.kind === 'captain' || e.kind === 'boss') report.event(elapsed,types[e.kind].name+' breached');
     if (e.kind==='moth') {glowPuff(e.o.position.x,.7,13,3,.22);cue('payload-thump');}
     burst(e.o.position.x, 13, 0xc95340);

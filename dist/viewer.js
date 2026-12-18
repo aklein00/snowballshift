@@ -15,6 +15,10 @@ const models = {
   moth: ['Ribbon Moth', 'Air patrol · gold-edged ribbons'],
   ace: ['Bellwing Ace', 'Strafing biplane · flared brass bell'],
   courier: ['Twin-Tail Courier', 'Heavy bomber · twin booms'],
+  golden: ['Golden Imp', 'Gilded antlers and a trailing red scarf'],
+  mimic: ['Gift Mimic', 'Hinged lid, brass corners and icicle teeth'],
+  engineer: ['Ice Engineer', 'Frosted helmet, amber goggles and a tool pack'],
+  beast: ['Avalanche Beast', 'Snow-covered plates and brass-bound horns'],
   bridge: ['Dispatch bridge', 'Original environment blockout', 'bridge.glb'],
   tower: ['Santa’s watchtower', 'Original environment blockout', 'tower.glb'],
   workshop: ['Workshop gate', 'Original environment blockout', 'workshop.glb'],
@@ -78,15 +82,35 @@ function resize() {
   positionCamera();
 }
 
-async function getModel(id, file) {
-  const key = file ?? rosterFile;
+async function loadScene(key) {
   if (!scenes.has(key)) {
     scenes.set(key, loader.loadAsync(modelRoot + key).catch(error => {
       scenes.delete(key);
       throw error;
     }));
   }
-  const { scene: source } = await scenes.get(key);
+  return (await scenes.get(key)).scene;
+}
+
+// These four models are built from the same poses as the playable elites.
+// Preview the Mimic with its lid open so the teeth and claws are visible.
+const eliteFrame = {golden: 2, mimic: 3, engineer: 2, beast: 2};
+async function getModel(id, file) {
+  if (Object.hasOwn(eliteFrame, id)) {
+    const { actor } = await import('./lantern.js');
+    if (id === 'golden') {
+      const { poseSequence, registerEnemyMotion } = await import('./enemy-motion.js');
+      if (!poseSequence('imp')) {
+        const { MeshoptDecoder } = await import('./vendor/meshopt_decoder.module.js');
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        registerEnemyMotion(await loadScene('enemy-motion.glb'));
+      }
+    }
+    const elite = actor(id, eliteFrame[id]);
+    elite.name = id;
+    return elite;
+  }
+  const source = await loadScene(file ?? rosterFile);
   const object = file ? source : source.getObjectByName(id);
   if (!object) throw new Error('Missing model in the enemy roster');
   return object.clone();

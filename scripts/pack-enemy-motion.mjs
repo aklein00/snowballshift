@@ -66,7 +66,7 @@ for (const [kind,[title,scale,travelNode]] of Object.entries(models)) {
   const action = mixer.clipAction(animations[0]).setLoop(T.LoopOnce,1);
   action.clampWhenFinished=true;
   action.play();
-  // The playable scene owns translation and emits real parcels and decoys.
+  // Strip embedded payload props from the source poses. Gameplay spawns the real payloads.
   for (const name of ['Parcel_leaves_scoop_lip','Decoy_release_1','Decoy_release_2']) {
     const node=scene.getObjectByName(name);
     if (node) node.visible=false;
