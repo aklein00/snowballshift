@@ -108,18 +108,15 @@ function animatedPose(e, elapsed) {
   }
   if (e.kind === 'courier' && e.age !== undefined) {
     const poses = clips.get('courier').poses;
-    // Reserve the two distinct pitch accents for the actual decoy crossings.
-    const next = e.decoys === 0 ? 6 : 13;
-    const tillDrop = ((e.decoys === 0 ? -12 : -4)-e.o.position.z)/(e.speed||5);
-    if (e.decoys < 2 && tillDrop >= 0 && tillDrop < .36)
-      return heldPose('courier',poses[next-1].end-tillDrop,false);
+    // Pitch once as the real bomb leaves the aircraft.
+    const tillDrop = (1-e.o.position.z)/(e.speed||5);
+    if (!e.bombDropped && tillDrop >= 0 && tillDrop < .36)
+      return heldPose('courier',poses[5].end-tillDrop,false);
     const sinceDrop = elapsed-e.releasedAt;
-    if (sinceDrop < .44)
-      return heldPose('courier',poses[e.decoys===1 ? 5 : 12].end+sinceDrop,false);
-    // Travel poses keep both propellers turning between and after the drops.
-    const first = e.decoys===0 ? 0 : e.decoys===1 ? 8 : 15;
+    if (sinceDrop < .44) return heldPose('courier',poses[5].end+sinceDrop,false);
+    const first = e.bombDropped ? 15 : 0;
     const start = first ? poses[first-1].end : 0;
     return heldPose('courier',start+clock%(poses[first+3].end-start),false);
   }
-  return heldPose(e.kind==='decoy' ? 'courier' : e.kind,clock);
+  return heldPose(e.kind,clock);
 }

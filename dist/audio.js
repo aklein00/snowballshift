@@ -6,11 +6,11 @@ const cueVolume = {
   'elf-loss-1': .38, 'elf-loss-3': .38, 'elf-loss-4': .38,
   breach: .28, 'upgrade-chime': .38, 'banner-thaw': .22, 'captain-down': .33, loss: .42,
   'imp-down': 0, 'brute-down': .26, 'pincer-down': .21, 'moth-down': .21,
-  'ace-down': .321, 'courier-down': .345, 'decoy-down': .190, 'lobber-down': .345, 'boss-down': .36,
+  'ace-down': .321, 'courier-down': .345, 'lobber-down': .345, 'boss-down': .36,
   'ui-confirm': .23, 'ui-select': .17, 'ui-soft': .15, 'ui-open': .17,
 };
 const minInterval = {
-  'brute-down': 8000, 'pincer-down': 280, 'decoy-down': 200,
+  'brute-down': 8000, 'pincer-down': 280,
   'ribbon-flutter': 1000, 'parcel-launch': 280, 'bomb-release': 380,
   'payload-thump': 150, 'elf-loss': 300, impact: 110, 'shield-break': 160, 'workshop-breach': 340, breach: 240,
 };
@@ -76,8 +76,7 @@ let shiftPlaying = false;
 let resultSound = null;
 let soundButton;
 let blocked = false;
-let openingPlayed = false;
-let openingPending = false;
+let shiftStarted = false;
 
 function updateButton() {
   if (!soundButton) return;
@@ -104,54 +103,26 @@ function syncMusic() {
   });
 }
 
-function welcome() {
-  if (openingPlayed || openingPending || !soundOn || document.hidden) return;
-  const bell = clip('opening-handbell');
-  bell.volume = .32;
-  openingPending = true;
-  bell.play().then(() => {
-    openingPlayed = true;
-    blocked = false;
-    updateButton();
-    try { sessionStorage.setItem('snowy-welcomed', '1'); } catch {}
-  }).catch(error => {
-    if (error.name === 'NotAllowedError' && soundOn && !document.hidden) {
-      blocked = true;
-      updateButton();
-    }
-  }).finally(() => { openingPending = false; });
-}
-
+// Before the first shift the menu only edits a preference. This includes
+// clicks, keyboard interaction and returning from the browser's page cache.
 export function openMenuAudio(button) {
   soundButton = button;
-  try {
-    soundOn = sessionStorage.getItem('snowy-sound') !== 'off';
-    openingPlayed = sessionStorage.getItem('snowy-welcomed') === '1';
-  } catch {}
+  try { soundOn = sessionStorage.getItem('snowy-sound') !== 'off'; } catch {}
   updateButton();
-  const activate = () => { welcome(); syncMusic(); };
   button.onclick = () => {
-    const enable = blocked || !soundOn;
-    soundEnabled(enable);
-    if (enable) { welcome(); cue('ui-select'); }
+    soundEnabled(blocked || !soundOn);
+    if (soundOn) cue('ui-select');
   };
-  const gesture = event => {
-    if (event.target === button || event.target?.closest?.('a[href]:not([href^="#"])')) return;
-    if (blocked || !openingPlayed) activate();
-  };
-  window.addEventListener('click', gesture);
-  window.addEventListener('keydown', gesture);
   function suspend() {
     stopBufferedShots();
     for (const audio of assets.values()) audio.pause();
     resultSound = null;
   }
   window.addEventListener('pagehide', suspend);
-  window.addEventListener('pageshow', activate);
+  window.addEventListener('pageshow', syncMusic);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) suspend(); else activate();
+    if (document.hidden) suspend(); else syncMusic();
   });
-  activate();
 }
 
 export function soundEnabled(value) {
@@ -176,7 +147,10 @@ export function bossMusic(phase) {
 export function playing(value, restart = false) {
   resultSound?.pause();
   resultSound = null;
-  if (value) enableShotAudio();
+  if (value) {
+    shiftStarted = true;
+    enableShotAudio();
+  }
   if (restart) {
     if(soundOn) clip('holiday-spark');
     const track = assets.get(score);
@@ -190,7 +164,7 @@ export function playing(value, restart = false) {
 export function finishAudio(win, cueIn=0) {
   shiftPlaying = false;
   syncMusic();
-  if (!soundOn || document.hidden) return;
+  if (!shiftStarted || !soundOn || document.hidden) return;
   const sting = clip(win ? 'holiday-spark' : 'loss');
   resultSound = sting;
   sting.currentTime = cueIn;
@@ -199,7 +173,7 @@ export function finishAudio(win, cueIn=0) {
   return sting;
 }
 export function cue(name) {
-  if (!soundOn || cueVolume[name] === 0) return;
+  if (!shiftStarted || !soundOn || cueVolume[name] === 0) return;
   const interval = minInterval[name];
   if (interval) {
     const now = performance.now();
@@ -218,7 +192,7 @@ export function cue(name) {
 }
 
 export function fireWeapon(upgrades, rapid) {
-  if (!soundOn) return;
+  if (!shiftPlaying || !soundOn) return;
   const name = weaponShots[Math.min(upgrades, weaponShots.length - 1)];
   const voice=shotVoice;
   shotVoice = (shotVoice + 1) % 3;

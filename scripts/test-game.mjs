@@ -73,7 +73,6 @@ let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-bat
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer,mobile)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, prepareBridge(){}, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
-s=s.replace("'./shift-rewards.js'",JSON.stringify(new URL('dist/shift-rewards.js',root).href));
 s=s.replace("'./boss-armor.js'",JSON.stringify(new URL('dist/boss-armor.js',root).href));
 s+=`
 export function check(assert, voices) {
@@ -114,9 +113,13 @@ export function check(assert, voices) {
     assert.equal(card.material.map.image.height,374);
   }
   const voice=name=>voices.find(v=>v.url.pathname.endsWith('/'+name+'.mp3'));
-  assert.equal(voice('opening-handbell').paused,false);
-  assert.deepEqual(voices.filter(v=>v.loop),[]);
+  assert.equal(voices.length,0);
+  $('sound').onclick();$('sound').onclick();
+  cue('ui-open');cue('ui-select');
+  window.listeners.get('pageshow')();
+  assert.equal(voices.length,0,'menus must stay silent until a shift starts');
   $('start').onclick();
+  assert.equal(voice('ui-confirm').plays,1);
   const music=voice('snowbound-warcarol');
   assert.equal(music.paused,false);
   pause(); assert.equal(music.paused,true);
@@ -238,7 +241,7 @@ export function check(assert, voices) {
   lowerTo(secondSplash,9);
   assert.ok(splashLine().endsWith('9 / 252 HP'));
   lowerTo(secondSplash,0);
-  lowerTo(offer(),1); // Specializations are separate from the splash unlock.
+  lowerTo(offer(),1); // Wider splash is separate from the splash unlock.
   assert.ok(splashLine().endsWith('0 / 252 HP (cleared)'));
   bullets.length=0;enemy(0,9.5);shot=10;step();
   assert.equal(state,'ended');assert.ok(savedReport.includes(splashLine()));
@@ -354,7 +357,7 @@ export function check(assert, voices) {
 
   // Fire into a cluster after each earned upgrade, with two monsters in one file.
   start();
-  for (let tier = 0; tier <= 3; tier++) {
+  for (let tier = 0; tier <= 4; tier++) {
     if (tier) {
       gate(4.6, -12, 'crate');
       const target = gates.at(-1);
@@ -369,90 +372,30 @@ export function check(assert, voices) {
     const widerOnly=enemy(-1.17,8);
     shoot();
     const round = bullets.at(-1);
-    assert.equal(round.speed, [12,24,38,38][tier]);
+    assert.equal(round.speed, [12,24,38,38,38][tier]);
     indexTargets(.04);
     assert.ok(advanceBullet(round, .04));
     assert.ok(!enemies.includes(lead));
     assert.equal(enemies.includes(neighbor), tier < 3);
     assert.equal(enemies.includes(trailing), tier < 3);
-    assert.ok(enemies.includes(widerOnly));
+    assert.equal(enemies.includes(widerOnly),tier<4);
     for (const survivor of [neighbor, trailing, widerOnly]) {
       if (enemies.includes(survivor)) popEnemy(enemies.indexOf(survivor));
     }
   }
 
-  // Earn both possible sides through real crates, including a formation
-  // wide enough that individual elves could otherwise pick both gates.
-  for(const side of [-1,1]) {
-    start();while(count<20)recruit();
-    while(gates.length)clearGate(0);
-    upgrades=3;
-    for(let tier=4;tier<=7;tier++){
-      lowerTo(offer(),0);
-      assert.equal(fork.length,2);
-      assert.notEqual(fork[0].kind,fork[1].kind);
-      if(tier>4)assert.equal(fork[0].kind,weapon);
-      const selected=fork[side<0?0:1];
-      const other=fork[side<0?1:0];
-      team.position.x=side*1.9;moveFork(2.8);
-      assert.ok(selected.arrow.visible && !other.arrow.visible);
-      moveFork(.3);assert.equal(weapon,selected.kind);
-      assert.equal(fork,null);assert.ok(!selected.o.parent && !other.o.parent);
-      assert.equal(upgrades,tier);
-      if(tier===6)assert.equal(offered.size,4);
-    }
+  // Crates apply on the final hit. There is no second choice to collect.
+  start();while(gates.length)clearGate(0);
+  for(let tier=1;tier<=7;tier++){
+    const crate=offer();
+    lowerTo(crate,0);
+    assert.equal(upgrades,tier);
+    assert.equal(gates.length,0);
+    shoot();assert.equal(bullets.length,1);
+    const round=bullets.pop();
+    assert.equal(round.radius,tier<3 ? 0 : .92+.1*(tier-3));
+    if(tier>=4)assert.ok(report.events.at(-1).includes('Wider splash'));
   }
-  for (const kind of Object.keys(weapons)){
-    start();upgrades=4;weapon=kind;enemies.length=0;
-    while(gates.length)clearGate(0);
-    shoot();const round=bullets[0];
-    assert.equal(bullets.length,kind==='twin'?2:1);
-    assert.equal(round.volley.weapon,kind);
-    const offerCard=offer(),full=offerCard.hp;
-    for(let i=0;i<(kind==='twin'?9:kind==='coal'?4:6);i++)hitCrate(offerCard,kind);
-    assert.equal(offerCard.hp,full-6);
-    if(kind==='rail'){
-      const a=enemy(-.2,8),b=enemy(-.2,5);
-      weapon='coal';indexTargets(.04);
-      assert.ok(!advanceBullet(round,.04));assert.equal(round.pierced,a);
-      assert.ok(!enemies.includes(a) && enemies.includes(b));
-      for(let i=0;i<5 && enemies.includes(b);i++){
-        indexTargets(.04);advanceBullet(round,.04);
-      }
-      assert.ok(!enemies.includes(b));
-    }else if(kind==='twin'){
-      assert.equal(bullets[0].volley,bullets[1].volley);
-      assert.ok(bullets[0].o.position.x<bullets[1].o.position.x);
-      const xs=bullets.map(b=>b.o.position.x);
-      for(const b of bullets)advanceBullet(b,.01);
-      assert.deepEqual(bullets.map(b=>b.o.position.x),xs);
-    }else if(kind==='coal'){
-      const direct=enemy(0,2),nearby=enemy(1.3,2);
-      assert.ok(round.speed<38);
-      hitMonster(enemies.indexOf(direct),round.radius,round.volley);
-      assert.ok(!enemies.includes(nearby));
-    }else{
-      const tank=enemy(0,1,'shield');
-      damageMonster(0,1,round.volley);damageMonster(0,1,round.volley);
-      assert.equal(tank.shieldHits,2);
-      damageMonster(0,1,{weapon:'ice'});assert.equal(tank.shieldHits,3);
-      const hpBefore=tank.hp;
-      damageMonster(0,1,{weapon:'ice'});assert.ok(tank.hp<hpBefore-1);
-    }
-  }
-  start();assert.ok(!weapon && !fork && !offered.size);
-  while(gates.length)clearGate(0);
-  gate(-4.6,-10,'crew');elapsed=30;updateRewards(0);
-  assert.equal(sleigh,null);
-  hp=96;updateRewards(0);assert.ok(sleigh.o.position.x>0);
-  const sleighBefore=sleigh.o;
-  team.position.x=sleigh.o.position.x;updateRewards(19.5/4.2);
-  assert.equal(hp,100);assert.equal(sleigh,null);assert.ok(!sleighBefore.parent);
-  hp=40;elapsed=59;updateRewards(0);assert.equal(sleigh,null);
-  elapsed=60;updateRewards(0);updateRewards(19.5/4.2);
-  assert.equal(hp,50);assert.equal(sleigh,null);
-  elapsed=90;updateRewards(0);team.position.x=-4.6;updateRewards(6);
-  assert.equal(hp,50);assert.equal(sleigh,null);
 
   // Both fast shots cross a band boundary before the next index rebuild.
   // The second must pass through the first casualty to reach the next imp.
@@ -840,7 +783,6 @@ export function check(assert, voices) {
   assert.equal(captain.hp,136);
   assert.ok(captain.bar && captain.fill);
   assert.ok(!enemies.find(e=>e.kind==='imp').bar);
-  assert.ok(!enemy(0,-12,'decoy').bar);
   const host=healthLayer.children.length;
   damageMonster(enemies.indexOf(captain),34);
   assert.equal(captain.fill.style.transform,'scaleX(0.75)');
@@ -926,50 +868,30 @@ export function check(assert, voices) {
   movePatrol(ace,.5);assert.ok(ace.o.position.x>1.9);
   movePatrol(ace,.8);assert.ok(ace.o.position.x>3.8 && !ace.diveTarget);
   elapsed=54;fieldPatrol();
-  const courier=enemies.find(e=>e.kind==='courier');
-  while(count<20) recruit();
-  courier.o.position.z=-22;movePatrol(courier,.01);
-  assert.equal(courier.decoys,0);
-  courier.o.position.z=-12;movePatrol(courier,2.5);
-  assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[6].geometry);
-  courier.o.position.z=-4;movePatrol(courier,2.2);
-  assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[13].geometry);
-  courier.o.position.z=.9;movePatrol(courier,.01);
-  assert.equal(parcels.length,0);
-  courier.o.position.z=1;movePatrol(courier,2);
-  assert.equal(courier.hp,52);
-  assert.equal(parcels.filter(p=>p.hazard==='Courier bomb').length,1);
-  assert.ok(courier.o.position.x>0);
-  const decoys=enemies.filter(e=>e.kind==='decoy');
-  assert.equal(decoys.length,2);
-  damageMonster(enemies.indexOf(decoys[0]));
-  assert.ok(!enemies.includes(decoys[0]));assert.equal(kills,0);
-  decoys[1].o.position.z=-2.1;movePatrol(decoys[1],.01);
-  assert.equal(parcels.length,1);
-  decoys[1].o.position.z=-2;
-  movePatrol(decoys[1],.01);movePatrol(decoys[1],.01);
-  assert.equal(parcels.filter(p=>p.hazard==='Decoy bomb').length,1);
-  assert.equal(parcels[0].duration,1.1);
-  assert.equal(parcels[1].duration,1);
-  assert.ok(parcels[1].radius<parcels[0].radius);
-  decoys[1].age=3.5;step();assert.ok(!enemies.includes(decoys[1]));
-  start();assert.equal(nextPatrol,0);
-
-  // Only the late Courier's first release moves up, and the live crew size counts.
-  for (const crewSize of [19,20]) {
-    start();elapsed=90;nextPatrol=7;
-    while(count<crewSize) recruit();
-    fieldPatrol();
-    const late=enemies.find(e=>e.kind==='courier');
-    late.o.position.z=-22.1;movePatrol(late,.01);
-    assert.equal(late.decoys,0);
-    late.o.position.z=-22;movePatrol(late,.01);
-    assert.equal(late.decoys,crewSize===20 ? 1 : 0);
-    late.o.position.z=-12;movePatrol(late,.01);
-    assert.equal(late.decoys,1);
-    late.o.position.z=-4;movePatrol(late,.01);movePatrol(late,.01);
-    assert.equal(late.decoys,2);
-    assert.equal(report.events.some(s=>s.includes('first decoy early')),crewSize===20);
+  // Both passes fly solo, even with a full crew. The nose dips at the
+  // actual release, and only the marked, full-size bomb can land.
+  for(const time of [54,90]){
+    if(time===90){
+      start();elapsed=90;nextPatrol=7;
+      while(count<25)recruit();
+      fieldPatrol();
+    }
+    const courier=enemies.find(e=>e.kind==='courier');
+    const before=enemies.length;
+    for(const z of [-22,-12,-4,.9]){
+      courier.o.position.z=z;movePatrol(courier,1.25);
+      assert.equal(parcels.length,0);assert.equal(enemies.length,before);
+    }
+    courier.o.position.z=1;movePatrol(courier,1);
+    assert.equal(enemyPose(courier,elapsed),poseSequence('courier').poses[6].geometry);
+    assert.ok(courier.o.position.x*courier.side>0);
+    courier.o.position.z=8;movePatrol(courier,.2);
+    assert.equal(courier.hp,52);
+    assert.equal(enemies.length,before);
+    assert.equal(parcels.length,1);
+    assert.equal(parcels[0].hazard,'Courier bomb');
+    assert.equal(parcels[0].radius,.9);
+    assert.equal(parcels[0].duration,1.1);
   }
 
   // A tracer is consumed by its first contact. Damage belongs to that elf.
@@ -1090,6 +1012,17 @@ export function check(assert, voices) {
   start();assert.equal(report.chains.size,0);
   assert.equal(fallingAces.length,0);assert.equal(blasts.length,0);
 
+  for(const kind of ['golden','mimic','engineer','beast']){
+    const unit=enemy(0,-16,kind);
+    assert.equal(new Set(unit.poses).size,kind==='golden'?8:4);
+    for(const [i,pose] of unit.poses.entries()){
+      assert.equal(pose,actor(kind,i+1).geometry);
+      assert.ok(pose.attributes.color.count===pose.attributes.position.count);
+      pose.computeBoundingBox();
+      assert.ok(pose.boundingBox.max.y*unit.o.scale.y>impHeight);
+    }
+  }
+  start();
   const gold=enemy(4,-17,'golden');
   damageMonster(enemies.indexOf(gold),gold.hp);
   assert.equal(count,4);assert.equal(report.recruits,3);
@@ -1153,22 +1086,24 @@ export function check(assert, voices) {
   dropFlybyBomb(bomber);updateParcels(1.3);
   assert.equal(report.losses['Courier bomb'],1);
   start();
-  function run(pilot) {
+  function run(upgradeTarget) {
     start();let peak=0;
     for(let i=0;i<SHIFT_SECONDS*60+2 && state==='playing';i++){
-      if(pilot) {
+      if(upgradeTarget) {
         const gateAhead=gates.some(g=>g.type==='crew' && !g.ice.visible && g.o.position.z>5 && g.o.position.z<11);
         const front=enemies.reduce((first,e)=>!first || e.o.position.z>first.o.position.z ? e : first,null);
         const threat=front && front.o.position.z>3;
         if(!threat && count<18 && gateAhead && (count<6 || upgrades+1>=Math.floor(count/4)))xTarget=-4.6;
-        else if(!threat && count>=3 && upgrades<7 && gates.some(g=>g.type==='crate'))xTarget=4.6;
+        else if(!threat && count>=3 && upgrades<upgradeTarget && gates.some(g=>g.type==='crate'))xTarget=4.6;
         else xTarget=front ? front.o.position.x+.2 : 0;
         const crate = gates.find(g => g.type === 'crate');
         if (crate && crate.o.position.z > 6 && crate.hp > 2 * count) {
           xTarget = Math.min(xTarget, 1.3);
         }
       }
+      const priorHP=hp;
       step();
+      assert.ok(hp<=priorHP, 'workshop damage must persist');
       if (elapsed <= 10) assert.ok(enemies.every(e => e.kind === 'imp'));
       peak=Math.max(peak,enemies.length);
     }
@@ -1193,7 +1128,12 @@ export function check(assert, voices) {
     elapsed=2;enter(true,document);assert.equal(elapsed,2);
     enter(false,document);assert.equal(elapsed,2);
   }
-  const idle=run(false),active=withRoll(.5,()=>run(true));
+  // Exercise both strategies. Chasing all seven crates can cost the crew,
+  // while turning back to defend after the first wider blast can win.
+  const idle=run(0),collector=withRoll(.5,()=>run(7));
+  assert.ok(collector.upgrades>=4 && collector.time>=100);
+  assert.ok(collector.bossDead || collector.count===0 || collector.hp===0 || collector.time===120);
+  const active=withRoll(.5,()=>run(4));
   assert.equal(idle.hp,0);assert.ok(active.hp>0 && active.bossDead,JSON.stringify(active));
   assert.ok(active.time<120 && active.time>=100);
   assert.ok(savedReport.includes('win at '+elapsed.toFixed(1)+'s'));
@@ -1206,7 +1146,7 @@ export function check(assert, voices) {
   assert.equal(currentReport(),savedReport);
   start();assert.equal(kills,0);assert.equal(upgrades,0);
   assert.equal(report.rows.length,0);
-  return {idle,active};
+  return {idle,collector,active};
 }
 `;
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'snowball-test-'));try{const modulePath=path.join(temp,'game.mjs');fs.writeFileSync(modulePath,s);const m=await import(pathToFileURL(modulePath));console.log(JSON.stringify(m.check(assert,voices),null,2));}finally{fs.rmSync(temp,{recursive:true,force:true})}
