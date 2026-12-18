@@ -208,6 +208,8 @@ let flankTimer = 6;
 let nextShields = 12, nextLobber = 32, captainSpawned = false;
 const patrolEntryZ=-26;
 const mothDiveZ=-3;
+const aceDiveSeconds=1.1;
+const aceCrashRadius=1.05;
 const guidePatrols = [
   {kind:'pincer', time:27}, {kind:'moth', time:35},
   {kind:'ace', time:44}, {kind:'courier', time:54}
@@ -777,21 +779,46 @@ function aimAtCrew(blastRadius=0) {
   }
   return new T.Vector3(team.position.x+nearest.position.x,1,team.position.z+nearest.position.z);
 }
+// Score the two banks once at commitment. Project each straight shot to
+// where it will cross the dive, and stay on the bridge even at the rails.
+function chooseAceBank(start,target,speed) {
+  const middle=(start.x+target.x)*.5;
+  const left=Math.max(-1.55,(-5.5-middle)*.5);
+  const right=Math.min(1.55,(5.5-middle)*.5);
+  let leftRisk=0,rightRisk=0;
+  for (const b of bullets) {
+    const shot=b.o.position;
+    const t=(shot.z-start.z)/((speed+b.speed)*aceDiveSeconds);
+    if (t<=0 || t>=1) continue;
+    const dx=shot.x-T.MathUtils.lerp(start.x,target.x,t);
+    const arc=4*t*(1-t);
+    leftRisk+=Math.max(0,1.25-Math.abs(dx-left*arc));
+    rightRisk+=Math.max(0,1.25-Math.abs(dx-right*arc));
+  }
+  if (leftRisk===rightRisk) return start.x<target.x ? left : right;
+  return leftRisk<rightRisk ? left : right;
+}
 function moveAce(e,dt) {
   const pos=e.o.position;
   if (!e.diveTarget && !e.crossing && e.age>=e.diveAfter) {
-    e.diveTarget=aimAtCrew(1.05);
+    e.diveTarget=aimAtCrew(aceCrashRadius);
     e.diveStart=pos.clone();
-    // A farther launch covers more ground in the same dodge window.
-    e.diveSpeed=(e.diveTarget.z-pos.z)/1.35;
+    e.diveSpeed=(e.diveTarget.z-pos.z)/aceDiveSeconds;
+    e.bank=chooseAceBank(e.diveStart,e.diveTarget,e.diveSpeed);
+    e.diveRing=new T.Mesh(markerGeometry,markerMaterial);
+    e.diveRing.rotation.x=-Math.PI/2;
+    e.diveRing.position.set(e.diveTarget.x,.2,e.diveTarget.z);
+    scene.add(e.diveRing);
     report.event(elapsed,'Bellwing Ace committed to a dive');
   }
   if (e.diveTarget) {
     const distance=Math.max(.01,e.diveTarget.z-e.diveStart.z);
     const t=T.MathUtils.clamp((pos.z-e.diveStart.z)/distance,0,1);
-    pos.x=T.MathUtils.lerp(e.diveStart.x,e.diveTarget.x,t);
-    pos.y=e.diveStart.y*(1-t);
-    e.steering.set(.4,Math.atan2(e.diveTarget.x-e.diveStart.x,e.diveTarget.z-e.diveStart.z),0);
+    // The arc vanishes at both ends. Never retarget a moving crew.
+    pos.x=T.MathUtils.lerp(e.diveStart.x,e.diveTarget.x,t)+4*t*(1-t)*e.bank;
+    pos.y=e.diveStart.y*(1-t*t);
+    const tangent=e.diveTarget.x-e.diveStart.x+4*(1-2*t)*e.bank;
+    e.steering.set(.18+.32*t,Math.atan2(tangent,distance),.24*e.bank*Math.sin(Math.PI*t));
     return;
   }
   const usualX=e.side*3.9*Math.sin(1.05*e.age);
@@ -1137,7 +1164,7 @@ function revealResult(){
 }
 function finish(win,defeatedBoss){
   if(state!=='playing')return;
-  clearChains();clearBossEffects();
+  clearChains();clearAttackEffects();
   state=win?'celebrating':'ended';
   fissure.mesh.visible=false;protectedUntil=0;showContactGrace();
   outcome=win?'win':!count?'loss (crew)':!hp?'loss (workshop)':'loss (boss survived)';
@@ -1168,12 +1195,15 @@ function advanceVictory(dt){
   const age=victory.update(dt,()=>cue('payload-thump'));
   if(state==='celebrating' && age>=resultsTime)revealResult();
 }
-function clearBossEffects(){
+function clearAttackEffects(){
   bossMusic(1);
-  for(const e of enemies)if(e.charge)scene.remove(e.charge.marker);
+  for(const e of enemies){
+    if(e.charge)scene.remove(e.charge.marker);
+    if(e.diveRing)scene.remove(e.diveRing);
+  }
 }
 function start(){
-  clearBossEffects();
+  clearAttackEffects();
   clearChains();
   encounters=rollEncounters();
   stage.className='';victory.reset();fissure.mesh.visible=false;portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
@@ -1327,6 +1357,11 @@ function popEnemy(i) {
     if(e.charge)scene.remove(e.charge.marker);
   }
   cue(types[e.kind].defeatCue);
+  if (e.kind==='ace') {
+    if (e.diveRing) scene.remove(e.diveRing);
+    const remaining=e.diveTarget ? (e.diveTarget.z-e.o.position.z)/e.diveSpeed : null;
+    report.event(elapsed,'Bellwing Ace shot down '+(remaining===null ? 'before dive' : remaining.toFixed(2)+'s before impact'));
+  }
   if (e.kind === 'captain') portals.santa.react('good');
   if (e.kind === 'captain' || finalBoss) report.event(elapsed, types[e.kind].name+' defeated');
   if(!finalBoss && e.kind!=='ace')scene.remove(e.o);
@@ -1674,7 +1709,7 @@ for (let i = enemies.length - 1; i >= 0; i--) {
     e.cooldown -= dt;
     if (e.cooldown <= 0) {launchParcel(e); e.cooldown = 3.8;}
   }
-  if (e.kind==='moth') speed=e.o.position.z>=mothDiveZ ? 12.5 : 6.6;
+  if (e.kind==='moth') speed=e.o.position.z>=mothDiveZ ? 13.5 : 7;
   if (e.diveTarget) speed=e.diveSpeed;
   const oldX=e.o.position.x,oldZ=e.o.position.z;
   if (types[e.kind].elite) {
@@ -1698,9 +1733,10 @@ for (let i = enemies.length - 1; i >= 0; i--) {
   e.armor?.pose();
   if (e.diveTarget && e.o.position.z>=e.diveTarget.z) {
     const {x,z}=e.diveTarget;
-    hitCrew(e.diveTarget,1.05,1.05,'Ace crash',true);
+    scene.remove(e.diveRing);
+    const lost=hitCrew(e.diveTarget,aceCrashRadius,aceCrashRadius,'Ace crash',true);
     burst(x,z,0xf9a142,14);glowPuff(x,.65,z,3.1,.24);cue(types[e.kind].defeatCue);
-    report.event(elapsed,'Bellwing Ace crashed');
+    report.event(elapsed,'Bellwing Ace crashed · '+(lost ? 'crew lost ×'+lost : 'no crew lost'));
     e.bar.remove();scene.remove(e.o);enemies.splice(i,1);
     if (!count) {hud();finish(false);return;}
     continue;

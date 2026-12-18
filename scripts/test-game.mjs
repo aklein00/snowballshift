@@ -931,17 +931,31 @@ export function check(assert, voices) {
     movePatrol(moth,1/60);
     assert.ok(Math.abs(moth.o.rotation.z)<=.14);
   }
+  moth.o.position.z=-12;step();assert.equal(moth.speed,7);
   assert.equal(moth.hp,20);
   for(let i=0;i<19;i++) hitMonster(enemies.indexOf(moth),0,{});
   assert.equal(moth.hp,1);
   moth.o.position.set(3,1.45,-3);shot=10;step();
-  assert.equal(moth.speed,12.5);
+  assert.equal(moth.speed,13.5);
   assert.equal(moth.o.position.x,3);
   assert.ok(moth.o.position.y<1.45);
   moth.o.position.z=9.8;step();
   assert.equal(count,1);
   moth.o.position.z=14;advanceGame(.016);
   assert.equal(hp,85);assert.equal(report.breaches,1);
+
+  // Mirrored bursts should send the Ace into opposite banks. A shot
+  // behind the aircraft cannot influence the chosen route.
+  start();
+  const startPoint=new T.Vector3(0,2,-12), bankLanding=new T.Vector3(0,1,10);
+  const bankShot={o:new T.Object3D(),speed:24};
+  bullets.push(bankShot);
+  for(const side of [-1,1]){
+    bankShot.o.position.set(side*2,0,10);
+    assert.ok(chooseAceBank(startPoint,bankLanding,22/aceDiveSeconds)*side<0);
+  }
+  bankShot.o.position.set(2,0,-14);
+  assert.ok(chooseAceBank(startPoint,bankLanding,22/aceDiveSeconds)>0);
 
   // Fly the real patrol from its entry position with the two timing extremes.
   for(const [roll,delay,response] of [[0,1.4,'hold'],[.999,2.7986,'dodge'],[.5,2.1,'intercept']]) {
@@ -961,17 +975,31 @@ export function check(assert, voices) {
     assert.ok(Math.abs(committed-44-delay)<.018 && diver.o.position.z<0);
     assert.ok(target.z>=team.position.z);
     assert.ok(report.events.filter(line=>line.includes('committed to a dive')).length===1);
+    const marker=diver.diveRing;
+    assert.equal(marker.parent,scene);
+    const mark=marker.position.clone();
+    let maxBank=0;
     if(response==='dodge') xTarget=5;
     if(response==='intercept') hitMonster(enemies.indexOf(diver),0,{});
     while(enemies.includes(diver) && elapsed<50) {
       if(response==='intercept') hitMonster(enemies.indexOf(diver),0,{});
       step();
       assert.ok(diver.diveTarget.equals(target));
+      assert.ok(marker.position.equals(mark));
+      const t=Math.min(1,(elapsed-committed)/aceDiveSeconds);
+      const direct=T.MathUtils.lerp(diver.diveStart.x,target.x,t);
+      maxBank=Math.max(maxBank,Math.abs(diver.o.position.x-direct));
     }
     assert.ok(!enemies.includes(diver));
     const crashed=report.events.some(e=>e.includes('Ace crashed'));
     assert.equal(crashed,response!=='intercept');
-    if(crashed) assert.ok(Math.abs(elapsed-committed-1.35)<.018);
+    assert.ok(!marker.parent);
+    if(crashed) {
+      assert.ok(Math.abs(elapsed-committed-1.1)<.018);
+      assert.ok(maxBank>.7);
+      assert.ok(Math.abs(diver.o.position.x-target.x)<.001);
+      assert.ok(report.events.at(-1).includes(response==='hold' ? 'crew lost ×' : 'no crew lost'));
+    } else assert.ok(report.events.some(e=>e.includes('before impact')));
     assert.equal((report.losses['Ace crash']||0)>=2,response==='hold');
     assert.equal(hp,100);
   }
