@@ -23,16 +23,10 @@ export function sceneBatches(scene,camera,renderer,glowMaterial) {
     let groups=materials.get(material);
     if (!groups) materials.set(material,groups=new Map());
     const key=o.renderOrder*4+Number(o.castShadow)*2+Number(o.receiveShadow);
-    let poses=groups.get(key);
-    if (!poses) groups.set(key,poses=[]);
-    // Elves in the same pose can use ordinary shared morph uniforms in both
-    // color and shadow passes. Distinct poses keep their individual weights.
-    const weights=o.morphTargetInfluences;
-    let group=poses.find(slot=>!slot.items.length || !weights?.length ||
-      weights.every((weight,i)=>weight===slot.items[0].morphTargetInfluences[i]));
+    let group=groups.get(key);
     if (!group) {
       group={geometry,material,items:[]};
-      poses.push(group);
+      groups.set(key,group);
     }
     if (!group.items.length) active.push(group);
     group.items.push(o);
@@ -53,9 +47,12 @@ export function sceneBatches(scene,camera,renderer,glowMaterial) {
       allocated.set(group,batch);
       scene.add(batch);
     }
-    batch.morphTargetInfluences=first.morphTargetInfluences;
+    // A row per instance keeps the shuffle, crouch and flinch independent
+    // in both passes, even when the active count shrinks and grows again.
+    const morph=first.morphTargetInfluences?.length;
     for(let i=0;i<items.length;i++){
       const o=items[i];
+      if(morph)batch.setMorphAt(i,o);
       if (o.isSprite) {
         o.matrixWorld.decompose(position,rotation,scale);
         batch.setMatrixAt(i,billboard.compose(position,facing,scale));
@@ -63,6 +60,7 @@ export function sceneBatches(scene,camera,renderer,glowMaterial) {
       // Layers suppress the source draw without suppressing its children.
       o.layers.mask=0;hidden.push(o);
     }
+    if(morph)batch.morphTexture.needsUpdate=true;
     group.used=frame;
     batch.count=items.length;batch.visible=true;
     batch.instanceMatrix.needsUpdate=true;

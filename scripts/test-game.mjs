@@ -76,6 +76,23 @@ s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.
 s=s.replace("'./boss-armor.js'",JSON.stringify(new URL('dist/boss-armor.js',root).href));
 s+=`
 export function check(assert, voices) {
+  const beforeWarm=currentReport();
+  const initTime=last;
+  const renderTitle=renderer.render;
+  let titleDraws=0;
+  renderer.render=()=>titleDraws++;
+  for(let i=0;i<=60;i++) frame(initTime+i*1000/60);
+  renderer.render=renderTitle;
+  portals.santa.reset();
+  assert.ok(titleDraws>=20 && titleDraws<=25);
+  assert.equal(titlePass,3);
+  assert.equal(team.children.length,1);
+  assert.equal(count,1);
+  assert.equal(state,'ready');
+  assert.equal(currentReport(),beforeWarm);
+  assert.equal(voices.length,0);
+  assert.equal(bullets.length+particles.length,0);
+  assert.ok(scene.children.filter(o=>o.isInstancedMesh && o.geometry===box).every(b=>!b.visible));
   const scales=[];
   const sample=adaptiveResolution(1.25, scale=>scales.push(scale));
   const feed=(frames,ms)=>{for(let i=0;i<frames;i++) sample(ms);};
@@ -110,7 +127,14 @@ export function check(assert, voices) {
   for (let tier=2;tier<=8;tier++){
     paintWeapon(card,60,tier);
     assert.equal(card.userData.weaponLevel,tier);
-    assert.equal(card.material.map.image.height,374);
+    assert.equal(card.material.map.image.height,512);
+    const version=card.material.map.version;
+    for(const hp of [1212,999,252,100,99,10,9,1]){
+      paintWeapon(card,hp,tier);
+      assert.equal(card.material.map.version,version);
+      assert.equal(card.geometry.drawRange.count,6*(3+String(hp).length));
+      assert.ok(card.geometry.attributes.uv.array.every(u=>u>=0 && u<=1));
+    }
   }
   const voice=name=>voices.find(v=>v.url.pathname.endsWith('/'+name+'.mp3'));
   assert.equal(voices.length,0);
@@ -215,7 +239,16 @@ export function check(assert, voices) {
   start();
   const t=Math.ceil(last);
   frame(t);frame(t+16);frame(t+76);
-  pause();frame(t+800);pause();frame(t+900);frame(t+916);
+  pause();
+  const draw=renderer.render;
+  let pausedDraws=0;
+  renderer.render=()=>pausedDraws++;
+  frame(t+800);
+  assert.equal(pausedDraws,0);
+  resize();frame(t+820);frame(t+840);
+  assert.equal(pausedDraws,1);
+  renderer.render=draw;
+  pause();frame(t+900);frame(t+916);
   assert.equal(report.frames,3);
   assert.equal(report.slowFrames,1);
   assert.equal(report.frameMillis,92);
@@ -331,7 +364,7 @@ export function check(assert, voices) {
   start();
 
   // Inspect the actual submissions while the source layers are masked.
-  // Equal elf poses share uniforms; an elf crouching differently stays separate.
+  // Even a differently crouched elf stays batched with its own pose.
   start();for(let i=0;i<5;i++) recruit();
   for(const member of team.children) member.morphTargetInfluences.fill(0);
   team.children[0].morphTargetInfluences[0]=.6;
@@ -345,12 +378,26 @@ export function check(assert, voices) {
     assert.equal(shared.renderOrder,2);
     assert.equal(shared.material.stencilFunc,T.NotEqualStencilFunc);
     assert.ok(signs.every(sign=>sign.layers.mask===0));
-    assert.ok(batches.some(b=>b.material===crewPaint && b.castShadow && b.morphTargetInfluences[0]===0));
-    assert.equal(team.children[0].layers.mask,1);
+    const crewBatches=batches.filter(b=>b.material===crewPaint);
+    assert.equal(crewBatches.length,2);
+    for(const batch of crewBatches){
+      const members=team.children.filter(o=>o.geometry===batch.geometry);
+      assert.equal(batch.count,members.length);
+      assert.ok(batch.castShadow);
+      for(const [i,member] of members.entries()){
+        assert.equal(member.layers.mask,0);
+        const sample=member.clone();
+        sample.morphTargetInfluences.fill(-1);
+        batch.getMorphAt(i,sample);
+        assert.deepEqual(sample.morphTargetInfluences,member.morphTargetInfluences.map(Math.fround));
+      }
+    }
   };
   renderer.render=verifyBatches;
   renderScene();
   assert.ok(signs.every(sign=>sign.layers.mask===1));
+  assert.ok(team.children.every(o=>o.layers.mask===1));
+  team.children[2].morphTargetInfluences[1]=.45;
   freezeGates();renderScene();
   renderer.render=originalRender;
   start();
