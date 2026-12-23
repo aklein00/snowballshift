@@ -69,13 +69,14 @@ const santaFile=fs.readFileSync(new URL('../dist/art/models/santa-tailored.glb',
 const santaSource=(await new GLTFLoader().parseAsync(santaFile.buffer.slice(santaFile.byteOffset,santaFile.byteOffset+santaFile.byteLength),'')).scene;
 globalThis.testSanta=scene=>createWatchtowerSanta(scene,santaSource,bake);
 const root=new URL('../',import.meta.url);
-let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-batches.js'",JSON.stringify(new URL('dist/scene-batches.js',root).href)).replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
+let s=fs.readFileSync(new URL('dist/game.js',root),'utf8').replace("'./scene-batches.js'",JSON.stringify(new URL('dist/scene-batches.js',root).href)).replace("'./ice-effects.js'",JSON.stringify(new URL('dist/ice-effects.js',root).href)).replace("'./vendor/three.module.js'",JSON.stringify(new URL('dist/vendor/three.module.js',root).href)).replace("'./crew-shuffle.js'",JSON.stringify(new URL('dist/crew-shuffle.js',root).href)).replace("'./enemy-motion.js'",JSON.stringify(new URL('dist/enemy-motion.js',root).href)).replace("'./run-report.js'",JSON.stringify(new URL('dist/run-report.js',root).href)).replace("'./audio.js'",JSON.stringify(new URL('dist/audio.js',root).href)).replace("'./lantern.js'",JSON.stringify(new URL('dist/lantern.js',root).href)).replace("new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true})","({shadowMap:{},info:{reset(){},render:{calls:44,triangles:67321}},getPixelRatio(){return 1},setPixelRatio(){},setClearColor(){},setSize(){},render(){}})");
 // The simulation exercises moving gates without a browser or an asset server.
 s=s.replace('await lanternBridge(scene,renderer,mobile)', '({crew:new T.Group(), crate:new T.Group(),bossCollapse:testDeath, prepareBridge(){}, santa:testSanta(scene),weaponArt:{width:960,height:1040}})');
 s=s.replace("'./victory-finale.js'",JSON.stringify(new URL('dist/victory-finale.js',root).href));
 s=s.replace("'./boss-armor.js'",JSON.stringify(new URL('dist/boss-armor.js',root).href));
 s+=`
 export function check(assert, voices) {
+  $('game').width=450;$('game').height=640;
   const beforeWarm=currentReport();
   const initTime=last;
   const renderTitle=renderer.render;
@@ -253,6 +254,40 @@ export function check(assert, voices) {
   assert.equal(report.slowFrames,1);
   assert.equal(report.frameMillis,92);
   assert.match(currentReport(),/avg FPS/);
+  assert.equal(report.perf.total,3);
+  assert.equal(report.perf.firstSecondMax,60);
+  assert.equal(report.perf.worst[0].gap,60);
+  assert.equal(report.perf.worst[0].calls,44);
+  assert.match(currentReport(),/450x640 buffer/);
+  assert.match(currentReport(),/gap p50\\/p95\\/p99 16\\/60\\/60 ms/);
+  assert.doesNotMatch(currentReport(),/NaN|undefined|Infinity/);
+  // A stall belongs to the previous frame. Slow events survive bucket resets.
+  const diag=new RunReport();
+  const perf=diag.perf;
+  Object.assign(perf,{device:'test',ready:500,firstSubmit:30});
+  Object.assign(perf.previous,{time:0,logic:2,sync:3,submit:4,scale:1.25,
+    calls:42,triangles:85000,crew:5,enemies:125,shots:9,fx:21,crate:true});
+  diag.frame(112);
+  perf.previous.crate=false;
+  for (let i=0;i<99;i++)diag.frame(i<4 ? 40 : 16);
+  assert.deepEqual(perf.columns(100),['16/112','2.0/3.0/4.0','42/85','125/9/21',1.25]);
+  assert.equal(perf.worst[0].crate,true);
+  assert.equal(perf.over33,5);
+  assert.equal(perf.over100,1);
+  assert.equal(perf.slowCrates,1);
+  diag.sample(5,.016,false,5,2,100);
+  assert.equal(perf.maxGap,0);
+  assert.equal(perf.total,100);
+  perf.pointer(-12);perf.pointer(25);
+  diag.frame(215);
+  assert.equal(perf.inputCount,1);
+  assert.equal(perf.worst.length,5);
+  assert.equal(perf.worst[0].gap,215);
+  assert.equal(perf.firstSecondMax,112);
+  assert.match(diag.format(5.2,'playing',5,2,100),/25\\/25 ms/);
+  start();
+  assert.equal(report.perf.total,0);
+  assert.equal(report.perf.inputCount,0);
 
   // The low-water mark belongs to the splash unlock across all its offers.
   start();
