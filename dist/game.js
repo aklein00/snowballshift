@@ -1,7 +1,7 @@
 import {createVictoryFinale,bellLeadIn,resultsTime} from './victory-finale.js';
 import * as T from './vendor/three.module.js';
 import {fitArmor} from './boss-armor.js';
-import {bossMusic,cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
+import {soundOn,bossMusic,cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
 import { sceneBatches } from './scene-batches.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
@@ -15,6 +15,8 @@ const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true
 const mobile = window.matchMedia('(pointer: coarse)').matches;
 const maxScale = Math.min(devicePixelRatio, mobile ? 1.25 : 2);
 renderer.setPixelRatio(maxScale);
+// Count the shadow and color passes together. Three normally resets between them.
+renderer.info.autoReset=false;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0xbad3cc);
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(39,1,.1,420);
@@ -48,6 +50,12 @@ const CONTACT_GRACE = .25;
 const FLINCH_LEAD = .075;
 let protectedUntil = 0;
 let measureNextFrame = false;
+let pointerTime=null, resized=false;
+const readyMs=Math.round(performance.now());
+document.addEventListener('visibilitychange',()=>{
+  measureNextFrame=false;
+  pointerTime=null;
+});
 let lastVolley = -1;
 let crewPaint;
 function showContactGrace() {
@@ -1248,15 +1256,29 @@ function clearAttackEffects(){
   }
 }
 function start(){
+  const started=performance.now();
   clearAttackEffects();
   clearChains();
   encounters=rollEncounters();
   stage.className='';victory.reset();fissure.mesh.visible=false;portals.santa.reset();measureNextFrame=false;report=new RunReport();outcome='';$('copyRun').disabled=false;$('copyStatus').textContent='';$('reportText').hidden=true;
+  // Use just the browser family and major version. Never copy raw UA or touch positions.
+  const ua=window.navigator?.userAgent || '';
+  const browser=ua.match(/(?:CriOS|Chrome|FxiOS|Firefox|EdgiOS|Version)\/\d+/)?.[0] || 'browser unknown';
+  const ios=ua.match(/OS (\d+)[_.]/)?.[1];
+  const canvas=$('game');
+  const perf=report.perf;
+  perf.started=started;
+  perf.ready=readyMs;
+  perf.device=[ios?'iOS '+ios:'',browser,mobile?'touch':'desktop',
+    viewWidth+'x'+viewHeight+' CSS',canvas.width+'x'+canvas.height+' buffer',
+    'DPR '+devicePixelRatio,'warm '+Math.max(0,titlePass-1)+'/2',soundOn?'sound on':'sound off'].filter(Boolean).join(' ');
+  pointerTime=null;
+  resized=false;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
 healthLayer.replaceChildren();
 frozenUntil=0;rapidUntil=0;nextDrop=0;protectedUntil=0;showContactGrace();lastVolley=-1;
 for(const arr of [enemies,bullets,particles,drops,boulders,flankShots,aceRounds,pulses]){for(const e of arr){scene.remove(e.o)}arr.length=0}while(gates.length)clearGate(0);state='playing';playing(true,true);snowSerial=0;flankTimer=6;count=1;upgrades=0;hp=100;kills=0;elapsed=0;spawn=0;shot=0;gateTimer=0;bossSpawned=false;bossDead=false;team.position.x=0;xTarget=0;team.clear();recruit();hud();$('overlay').hidden=true;$('pause').textContent='Ⅱ';for(let z=6;z>=-35;z-=4.4) gate(-4.6,z,'crew');gate(4.6,-9,'crate');formation(14,5,-13);spawn=.4;gateTimer=1.05;$('toast').textContent='';}
-function pause(){measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
+function pause(){pointerTime=null;measureNextFrame=false;if(state==='playing'){state='paused';playing(false);$('pause').textContent='▶';toast('Shift paused')}else if(state==='paused'){state='playing';playing(true);$('pause').textContent='Ⅱ';toast('Shift resumed')}}
 $('start').onclick=()=>{start();cue('ui-confirm')};$('pause').onclick=()=>{if(state==='playing'||state==='paused')cue('ui-soft');pause()};
 window.addEventListener('keydown',e=>{
   if($('doc').open)return;
@@ -1273,7 +1295,9 @@ window.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='p'||e.key===' ')pause();
 });
 window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')pause()});
-const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();let dragging=false;function move(e){const r=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);if(ray.ray.intersectPlane(plane,hit))xTarget=T.MathUtils.clamp(hit.x,-5.5,5.5)}$('game').addEventListener('pointerdown',e=>{dragging=true;$('game').setPointerCapture(e.pointerId);move(e)});$('game').addEventListener('pointermove',e=>{if(dragging)move(e)});$('game').addEventListener('pointerup',()=>dragging=false);$('game').addEventListener('pointercancel',()=>dragging=false);
+const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();let dragging=false;function move(e){
+  if(state==='playing' && pointerTime===null) pointerTime=e.timeStamp;
+  const r=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);if(ray.ray.intersectPlane(plane,hit))xTarget=T.MathUtils.clamp(hit.x,-5.5,5.5)}$('game').addEventListener('pointerdown',e=>{dragging=true;$('game').setPointerCapture(e.pointerId);move(e)});$('game').addEventListener('pointermove',e=>{if(dragging)move(e)});$('game').addEventListener('pointerup',()=>dragging=false);$('game').addEventListener('pointercancel',()=>dragging=false);
 // Keep collisions and motion per object, but submit identical boxes together.
 function boxBatch(material, debris=false) {
   let batch;
@@ -1722,6 +1746,7 @@ for (const g of gates) {
   if (g.type !== 'crate') continue;
   if (g.counterDirty) {
     paintWeapon(g.sign, g.hp, g.tier + 1);
+    report.perf.previous.crate=true;
     g.counterDirty = false;
   }
   if (g.o.position.z > 9) hitCrew(g.o.position, 1.54, .45, 'Weapon crate');
@@ -1842,6 +1867,7 @@ function adaptiveResolution(ceiling, apply) {
   };
 }
 const sampleResolution = mobile && maxScale > 1 ? adaptiveResolution(maxScale, scale => {
+  resized=true;
   renderer.setPixelRatio(scale);
   report.event(elapsed, 'Mobile resolution ' + scale + '×');
 }) : null;
@@ -1889,15 +1915,19 @@ function frame(now) {
     titleTime=0;
   }
   needsDraw=false;
+  const track=state==='playing' && !document.hidden;
+  const begin=track ? performance.now() : 0;
+  const sample=report.perf.previous;
   if (state==='playing') {
-    if (measureNextFrame) {
+    if (track && measureNextFrame && milliseconds>0) {
       report.frame(milliseconds);
-      if (!document.hidden) sampleResolution?.(milliseconds);
+      sampleResolution?.(milliseconds);
     } else {
       sampleResolution?.();
       if (mobile && elapsed === 0) report.event(0, 'Mobile resolution ' + renderer.getPixelRatio() + '×');
     }
-    measureNextFrame=true;
+    measureNextFrame=track;
+    sample.crate=false;
     update(dt);
   }
   if (state!=='paused') {
@@ -1914,9 +1944,12 @@ function frame(now) {
     }
   }
   if(outcome==='win' && !document.hidden)advanceVictory(Math.min(milliseconds/1000,.15));
+  const updated=track ? performance.now() : 0;
   syncCrowd();
   syncPellets(outcome==='win'?[]:bullets);
   syncDebris(particles);
+  const synced=track ? performance.now() : 0;
+  renderer.info.reset();
   portals.prepareBridge(camera, outcome === 'win');
   if (state==='ready' && titlePass<3) {
     // Paint the first visible frame before spending time on the next shift.
@@ -1925,9 +1958,33 @@ function frame(now) {
     titlePass++;
   } else renderScene();
   positionHealthBars();
+  // Reuse one snapshot. No GPU readbacks, browser tracing or per-frame logging.
+  if(track && state==='playing'){
+    const end=performance.now(),perf=report.perf;
+    if(perf.firstSubmit===undefined)perf.firstSubmit=Math.round(end-perf.started);
+    sample.logic=updated-begin;
+    sample.sync=synced-updated;
+    sample.submit=end-synced;
+    sample.time=elapsed;
+    sample.calls=renderer.info.render.calls;
+    sample.triangles=renderer.info.render.triangles;
+    sample.scale=renderer.getPixelRatio();
+    sample.crew=count;
+    sample.enemies=enemies.length;
+    sample.shots=bullets.length;
+    sample.fx=particles.length;
+    sample.volley=lastVolley===elapsed;
+    sample.pointer=pointerTime!==null;
+    sample.resize=resized;
+    sample.sound=soundOn;
+    if(sample.pointer)perf.pointer(end-pointerTime);
+    pointerTime=null;
+    resized=false;
+  }
 }
 requestAnimationFrame(frame);
 function resize() {
+  resized=true;
   needsDraw=true;
   sampleResolution?.();
   viewWidth=stage.clientWidth;viewHeight=stage.clientHeight;
