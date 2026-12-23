@@ -955,25 +955,70 @@ function updateParcels(dt) {
     removeParcel(i);
   }
 }
-// Two illustrated columns, four rows, starting with the crew's basic launcher.
+// One illustrated panel, two blank margins and up to four numerals.
+function weaponSign() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  const geometry=new T.BufferGeometry();
+  const vertices=7*4,indices=[];
+  for(let i=0;i<vertices;i+=4)indices.push(i,i+1,i+2,i+2,i+1,i+3);
+  geometry.setIndex(indices);
+  for(const [key,size] of [['position',3],['uv',2]]) {
+    const buffer=new T.BufferAttribute(new Float32Array(vertices*size),size);
+    geometry.setAttribute(key,buffer.setUsage(T.DynamicDrawUsage));
+  }
+  return new T.Mesh(geometry,new T.MeshBasicMaterial({map,side:T.DoubleSide}));
+}
+
+// Draw the digits once. A hit changes only UVs and vertex positions.
 function paintWeapon(card,hp,level) {
-  const canvas=card.material.map.image;
-  const ctx=canvas.getContext('2d');
-  const w=canvas.width, h=374, footer=270;
+  const tex=card.material.map, canvas=tex.image;
+  const w=canvas.width,footer=270,h=374,cellH=h-footer;
+  // Two rows of five digits, leaving a solid strip on the right for margins.
+  const strideX=96,strideY=112,top=282;
+  const digitX=d=>strideX*(d%5+.5);
+  const digitY=d=>top+strideY*Math.floor(d/5);
   if (card.userData.weaponLevel!==level) {
-    canvas.height=h;
+    // The upper panel comes from the two-column weapon catalog.
+    const ctx=canvas.getContext('2d');
     const atlas=portals.weaponArt, sw=atlas.width/2, sh=atlas.height/4;
     const cell=level-1;
     ctx.fillStyle='#f6e7c6';ctx.fillRect(0,0,w,footer);
     ctx.drawImage(atlas,(cell%2)*sw,Math.floor(cell/2)*sh,sw,sh,16,5,w-32,260);
     ctx.strokeStyle='#b98545';ctx.lineWidth=7;ctx.strokeRect(3.5,3.5,w-7,footer-3.5);
+    ctx.fillStyle='#203d3b';ctx.fillRect(0,footer,w,canvas.height-footer);
+    ctx.fillStyle='#fff1ce';ctx.font='bold 92px sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    for(let i=0;i<10;i++)ctx.fillText(String(i),digitX(i),digitY(i)+cellH/2+4);
+    card.userData.digitWidth=Math.ceil(ctx.measureText('0')?.width || 52);
     card.userData.weaponLevel=level;
+    tex.needsUpdate=true;
   }
-  ctx.fillStyle='#203d3b';ctx.fillRect(0,footer,w,h-footer);
-  ctx.fillStyle='#fff1ce';ctx.font='bold 92px sans-serif';
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText(String(Math.max(0,hp)),w/2,footer+(h-footer)/2+4);
-  card.material.map.needsUpdate=true;
+  const {position,uv}=card.geometry.attributes;
+  let n=0;
+  function rect(x,y,width,height,u,v,sourceWidth){
+    const x0=(x/w-.5)*2.42,x1=x0+width*2.42/w;
+    const y0=(.5-y/h)*1.77,y1=y0-height*1.77/h;
+    position.setXYZ(n,x0,y0,0);position.setXYZ(n+1,x0,y1,0);
+    position.setXYZ(n+2,x1,y0,0);position.setXYZ(n+3,x1,y1,0);
+    const u0=u/w,u1=(u+sourceWidth)/w,v0=1-v/w,v1=1-(v+height)/w;
+    uv.setXY(n,u0,v0);uv.setXY(n+1,u0,v1);
+    uv.setXY(n+2,u1,v0);uv.setXY(n+3,u1,v1);
+    n+=4;
+  }
+  const digits=String(Math.max(0,hp)),width=card.userData.digitWidth;
+  const margin=(w-digits.length*width)/2;
+  rect(0,0,w,footer,0,0,w);
+  rect(0,footer,margin,cellH,487,390,16);
+  for(let i=0;i<digits.length;i++){
+    const d=Number(digits[i]);
+    rect(margin+i*width,footer,width,cellH,digitX(d)-width/2,digitY(d),width);
+  }
+  rect(w-margin,footer,margin,cellH,487,390,16);
+  card.geometry.setDrawRange(0,n/4*6);
+  position.needsUpdate=uv.needsUpdate=true;
 }
 const drops = [], boulders = [], flankShots = [], pulses = [];
 const dropSchedule = [
@@ -1138,7 +1183,7 @@ function gate(x,z,type) {
     mesh(box,0xf5c160,0,.53,.01,.22,.98,.94,group);
     mesh(box,0xf5c160,0,.58,.46,1.62,.15,.035,group);
   }
-  const sign=crew ? recruitSign.clone() : label('','#f6e9c8',2.42,1.77);
+  const sign=crew ? recruitSign.clone() : weaponSign();
   sign.rotation.x=0;
   sign.position.set(0,crew?2.92:2.11,.39);group.add(sign);
   if(!crew)paintWeapon(sign,hp,tier+1);
@@ -1801,11 +1846,49 @@ const sampleResolution = mobile && maxScale > 1 ? adaptiveResolution(maxScale, s
   report.event(elapsed, 'Mobile resolution ' + scale + '×');
 }) : null;
 
+// Use the real color and shadow shaders during two title draws. Samples
+// sit beyond both cameras and never enter the gameplay or audio systems.
+let titlePass=0;
+function warmOpening(pass) {
+  const samples=new T.Group();
+  samples.position.x=1000;
+  if (pass===1) {
+    const o=new T.Object3D();
+    o.position.x=1000;
+    syncPellets([{o}]);
+    syncDebris([{o,color:0xffffff}]);
+    samples.add(gates.find(g=>g.type==='crew').o.clone());
+  } else {
+    const foreman=team.children[0].clone();
+    const loader=actor('loader');
+    loader.material=crewPaint;
+    loader.castShadow=true;
+    samples.add(foreman,loader,loader.clone());
+  }
+  scene.add(samples);
+  try { renderScene(); }
+  finally {
+    scene.remove(samples);
+    if (pass===1) {syncPellets([]);syncDebris([]);}
+  }
+}
+
+let needsDraw=true, titleTime=0;
+$('game').addEventListener('webglcontextrestored',()=>{needsDraw=true;titlePass=0;});
 function frame(now) {
   requestAnimationFrame(frame);
   const milliseconds=now-last;
-  const dt=Math.min(milliseconds/1000,.04);
+  let dt=Math.min(milliseconds/1000,.04);
   last=now;
+  if (state==='paused' && !needsDraw) return;
+  if (state==='ready') {
+    // Keep Santa moving in real time while limiting idle GPU work to 24 Hz.
+    titleTime+=milliseconds;
+    if (!needsDraw && titleTime<1000/24) return;
+    dt=Math.min(titleTime/1000,.1);
+    titleTime=0;
+  }
+  needsDraw=false;
   if (state==='playing') {
     if (measureNextFrame) {
       report.frame(milliseconds);
@@ -1835,11 +1918,17 @@ function frame(now) {
   syncPellets(outcome==='win'?[]:bullets);
   syncDebris(particles);
   portals.prepareBridge(camera, outcome === 'win');
-  renderScene();
+  if (state==='ready' && titlePass<3) {
+    // Paint the first visible frame before spending time on the next shift.
+    if (titlePass===0) renderScene();
+    else warmOpening(titlePass);
+    titlePass++;
+  } else renderScene();
   positionHealthBars();
 }
 requestAnimationFrame(frame);
 function resize() {
+  needsDraw=true;
   sampleResolution?.();
   viewWidth=stage.clientWidth;viewHeight=stage.clientHeight;
   renderer.setSize(viewWidth,viewHeight,false);
