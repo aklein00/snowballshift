@@ -20,6 +20,8 @@ let shotVoice = 0;
 let alternateImpact = false;
 const assets = new Map();
 export let soundOn = true;
+export let musicOn = false;
+let musicRate = 1;
 function clip(name, voice = 0) {
   const key = voice ? name + voice : name;
   if (!assets.has(key)) {
@@ -74,43 +76,57 @@ function bufferedShot(name,voice,volume) {
 }
 let shiftPlaying = false;
 let resultSound = null;
-let soundButton;
+let soundButton, musicButton;
 let blocked = false;
 let shiftStarted = false;
 
-function updateButton() {
-  if (!soundButton) return;
-  soundButton.textContent = blocked && soundOn ? '♪ PLAY' : soundOn ? '♪ ON' : '♪ OFF';
-  soundButton.setAttribute('aria-label', soundOn && !blocked ? 'Disable sound' : 'Enable sound');
+function updateButtons() {
+  soundButton.textContent = soundOn ? 'SFX ON' : 'SFX OFF';
+  soundButton.setAttribute('aria-pressed',String(soundOn));
+  musicButton.textContent = blocked ? 'Music PLAY' : musicOn ? 'Music ON' : 'Music OFF';
+  musicButton.setAttribute('aria-pressed',String(musicOn && !blocked));
 }
 
 function syncMusic() {
-  if (!shiftPlaying || !soundOn || document.hidden) {
+  if (!shiftPlaying || !musicOn || document.hidden) {
     assets.get(score)?.pause();
     return;
   }
   const track = clip(score);
   if (!track.paused) return;
   track.loop = true;
+  track.playbackRate = musicRate;
   track.volume = .258064;
   track.play().then(() => {
-    if (shiftPlaying && soundOn) { blocked = false; updateButton(); }
+    if (shiftPlaying && musicOn) { blocked = false; updateButtons(); }
   }).catch(error => {
-    if (error.name === 'NotAllowedError' && shiftPlaying && soundOn) {
+    if (error.name === 'NotAllowedError' && shiftPlaying && musicOn) {
       blocked = true;
-      updateButton();
+      updateButtons();
     }
   });
 }
 
 // Before the first shift the menu only edits a preference. This includes
 // clicks, keyboard interaction and returning from the browser's page cache.
-export function openMenuAudio(button) {
+export function openMenuAudio(button, music) {
   soundButton = button;
-  try { soundOn = sessionStorage.getItem('snowy-sound') !== 'off'; } catch {}
-  updateButton();
+  musicButton = music;
+  try {
+    soundOn = sessionStorage.getItem('snowy-sound') !== 'off';
+    musicOn = sessionStorage.getItem('snowy-music') === 'on';
+  } catch {}
+  updateButtons();
+  music.onclick = () => {
+    musicOn = blocked || !musicOn;
+    blocked = false;
+    try { sessionStorage.setItem('snowy-music', musicOn ? 'on' : 'off'); } catch {}
+    if (!musicOn) assets.get('holiday-spark')?.pause();
+    updateButtons();
+    syncMusic();
+  };
   button.onclick = () => {
-    soundEnabled(blocked || !soundOn);
+    soundEnabled(!soundOn);
     if (soundOn) cue('ui-select');
   };
   function suspend() {
@@ -127,21 +143,21 @@ export function openMenuAudio(button) {
 
 export function soundEnabled(value) {
   soundOn = value;
-  blocked = false;
   try { sessionStorage.setItem('snowy-sound', value ? 'on' : 'off'); } catch {}
   if (soundOn && shiftPlaying) enableShotAudio();
   if (!soundOn) {
     stopBufferedShots();
-    for (const audio of assets.values()) audio.pause();
-    resultSound = null;
+    for (const [name,audio] of assets) {
+      if (name !== score && name !== 'holiday-spark') audio.pause();
+    }
   }
-  updateButton();
-  syncMusic();
+  updateButtons();
 }
 
 export function bossMusic(phase) {
+  musicRate=phase===3 ? 1.12 : phase===2 ? 1.06 : 1;
   const track=assets.get(score);
-  if(track)track.playbackRate=phase===3 ? 1.12 : phase===2 ? 1.06 : 1;
+  if(track)track.playbackRate=musicRate;
 }
 
 export function playing(value, restart = false) {
@@ -152,7 +168,7 @@ export function playing(value, restart = false) {
     enableShotAudio();
   }
   if (restart) {
-    if(soundOn) clip('holiday-spark');
+    if(musicOn) clip('holiday-spark');
     const track = assets.get(score);
     if (track) track.currentTime = 0;
     lastPlayed.clear();
@@ -164,7 +180,7 @@ export function playing(value, restart = false) {
 export function finishAudio(win, cueIn=0) {
   shiftPlaying = false;
   syncMusic();
-  if (!shiftStarted || !soundOn || document.hidden) return;
+  if (!shiftStarted || document.hidden || !(win ? musicOn : soundOn)) return;
   const sting = clip(win ? 'holiday-spark' : 'loss');
   resultSound = sting;
   sting.currentTime = cueIn;

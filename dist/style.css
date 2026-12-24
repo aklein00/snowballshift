@@ -86,3 +86,13 @@
   #overlay:has(.start-logo)::before { width: 108%; }
   #overlay:has(.start-logo) .primary { margin-block: 10px 12px; }
 }
+
+.game-top > div:last-child { display:flex; white-space:nowrap; }
+.game-top button { min-height:36px; }
+@media (max-width:420px) {
+  .game-top { padding:0 7px; letter-spacing:.5px; }
+  .game-top button { padding:5px; font-size:11px; }
+}
+@media (max-width:350px) {
+  .game-top > div:first-child { font-size:0; }
+}

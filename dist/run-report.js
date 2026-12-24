@@ -80,7 +80,7 @@ class PerformanceReport {
       'Largest gaps | game s | gap ms | previous logic/sync/submit ms (CPU) | draws/kTris | crew/enemies/shots/fx | scale | activity'
     ];
     for(const f of this.worst){
-      const flags=[f.volley&&'volley',f.crate&&'crate',f.pointer&&'pointer',f.resize&&'resize',f.sound&&'sound on'].filter(Boolean);
+      const flags=[f.volley&&'volley',f.crate&&'crate',f.pointer&&'pointer',f.resize&&'resize',f.sound&&'SFX on',f.music&&'music on'].filter(Boolean);
       lines.push(['gap',f.time.toFixed(2),ms(f.gap),[f.logic,f.sync,f.submit].map(ms).join('/'),
         f.calls+'/'+Math.round(f.triangles/1000),[f.crew,f.enemies,f.shots,f.fx].join('/'),f.scale,flags.join(', ')||'—'].join(' | '));
     }
@@ -167,7 +167,7 @@ export class RunReport {
     });
     const crate=this.splashCrate;
     const splash=crate ? crate.lowest+' / '+crate.full+' HP'+(crate.lowest===0 ? ' (cleared)' : '') : 'none appeared';
-    return ['Snowy Shift v0.37 | ' + outcome + ' at ' + time.toFixed(1) + 's',
+    return ['Snowy Shift v0.38 | ' + outcome + ' at ' + time.toFixed(1) + 's',
       'seconds | crew | upgrades | workshop % | elves recruited | enemies defeated | seconds enemy within 6 of front line | breaches | parcels fired | crew lost by cause | avg FPS | frames over 50 ms | gap p95/max ms | avg logic/sync/submit ms (CPU) | avg draws/kTris | peak enemies/shots/fx | end scale',
       ...rows, ...this.perf.lines(), 'Splash upgrade crate, lowest remaining HP: '+splash,
       'Power-ups: Golden Imp recruits ×'+this.goldenRecruits+' / Overdrive '+this.overdriveSeconds.toFixed(1)+'s / Direct boulder defeats ×'+this.boulderDefeats,

@@ -74,4 +74,4 @@
   .splash .brandmark { display: none; }
   .splash .brand { font-size: 16px; }
 }
-.splash #sound{background:transparent;color:#f5deac;border:1px solid #cbb78566;border-radius:4px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
+.splash #music,.splash #sound{background:transparent;color:#f5deac;border:1px solid #cbb78566;border-radius:4px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
