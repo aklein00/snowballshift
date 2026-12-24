@@ -1,7 +1,7 @@
 import {createVictoryFinale,bellLeadIn,resultsTime} from './victory-finale.js';
 import * as T from './vendor/three.module.js';
 import {fitArmor} from './boss-armor.js';
-import {soundOn,bossMusic,cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
+import {soundOn,musicOn,bossMusic,cue,fireWeapon,playing,openMenuAudio,finishAudio} from './audio.js';
 import { sceneBatches } from './scene-batches.js';
 import { RunReport } from './run-report.js';
 import { actor, lanternBridge, positionBridgeCamera } from './lantern.js';
@@ -9,7 +9,7 @@ import { crackedShieldPaint, iceFissure, iceWake } from './ice-effects.js';
 import { shuffleFeet } from './crew-shuffle.js';
 import { bossSweepTiming, enemyPose, meleeStroke, poseSequence } from './enemy-motion.js';
 const $=id=>document.getElementById(id),stage=$('stage');
-openMenuAudio($('sound'));
+openMenuAudio($('sound'),$('music'));
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,stencil:true});
 // The HUD is HTML; only the 3D canvas uses the lower touch-device scale.
 const mobile = window.matchMedia('(pointer: coarse)').matches;
@@ -1271,7 +1271,7 @@ function start(){
   perf.ready=readyMs;
   perf.device=[ios?'iOS '+ios:'',browser,mobile?'touch':'desktop',
     viewWidth+'x'+viewHeight+' CSS',canvas.width+'x'+canvas.height+' buffer',
-    'DPR '+devicePixelRatio,'warm '+Math.max(0,titlePass-1)+'/2',soundOn?'sound on':'sound off'].filter(Boolean).join(' ');
+    'DPR '+devicePixelRatio,'warm '+Math.max(0,titlePass-1)+'/2',soundOn?'SFX on':'SFX off',musicOn?'music on':'music off'].filter(Boolean).join(' ');
   pointerTime=null;
   resized=false;
 while(parcels.length)removeParcel(parcels.length-1);nextShields=12;nextLobber=32;captainSpawned=false;nextPatrol=0;
@@ -1977,6 +1977,7 @@ function frame(now) {
     sample.pointer=pointerTime!==null;
     sample.resize=resized;
     sample.sound=soundOn;
+    sample.music=musicOn;
     if(sample.pointer)perf.pointer(end-pointerTime);
     pointerTime=null;
     resized=false;

@@ -139,12 +139,20 @@ export function check(assert, voices) {
   }
   const voice=name=>voices.find(v=>v.url.pathname.endsWith('/'+name+'.mp3'));
   assert.equal(voices.length,0);
+  assert.equal($('music').textContent,'Music OFF');
+  $('music').onclick();$('music').onclick();
   $('sound').onclick();$('sound').onclick();
   cue('ui-open');cue('ui-select');
   window.listeners.get('pageshow')();
   assert.equal(voices.length,0,'menus must stay silent until a shift starts');
   $('start').onclick();
   assert.equal(voice('ui-confirm').plays,1);
+  pause();pause();
+  finish(true);
+  assert.equal(voice('holiday-spark'),undefined);
+  assert.equal(voice('snowbound-warcarol'),undefined);
+  start();
+  $('music').onclick();
   const music=voice('snowbound-warcarol');
   assert.equal(music.paused,false);
   pause(); assert.equal(music.paused,true);
@@ -179,12 +187,13 @@ export function check(assert, voices) {
   start(); finish(true); start(); assert.equal(voice('holiday-spark').paused,true);
   finish(false); assert.equal(voice('loss').paused,false); start(); assert.equal(voice('loss').paused,true);
   $('sound').onclick();
+  assert.equal(music.paused,false);
+  $('music').onclick();
   assert.ok(voices.every(audio=>audio.paused));
   $('sound').onclick();
-  assert.equal(music.paused,false);
+  assert.equal(music.paused,true);
   $('sound').onclick();
-
-  assert.equal($('sound').textContent,'♪ OFF');
+  assert.equal($('sound').textContent,'SFX OFF');
   start();
   assert.equal(count,1);assert.equal(enemies.length,70);
   assert.equal(new Set(enemies.map(e=>e.tint)).size,5);

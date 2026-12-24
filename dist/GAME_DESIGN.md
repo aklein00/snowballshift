@@ -32,7 +32,7 @@ Breaking a Brute’s shield sends shards into nearby ground enemies. Destroying 
 | Flurry Fury | 40–80 s | Six-column formations, tougher enemies and faster reinforcements |
 | The Big Freeze | 80–120 s | Seven-column flood and a 450-HP Snowboss |
 
-Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. The homepage and title screen stay silent. Music and effects begin when you start a shift. Use the sound button to mute them. Best score persists in browser storage when available.
+Cooperative mishaps below are future design proposals only. Pause with P, Space or the pause button. The homepage and title screen stay silent. Effects start with the shift. Music is off by default. The Music and SFX buttons remember your choices for this tab. Best score persists in browser storage when available.
 
 Score = 10 × melted enemies + 5 × surviving elves + 20 × blaster level + 500 for a successful shift. The boss counts as 20 enemies. Restart is immediate and resets gameplay state.
 
@@ -105,7 +105,7 @@ Use red, evergreen, cream, icy blue and gold. Keep good elves and enemy snow cre
 
 Primitives are intentional: cones for hats and trees, spheres for snow creatures, boxes for bodies, snow blasters, gifts and conveyor parts. Preserve this readable silhouette language if art is upgraded later.
 
-Full release targets: remappable controls, large UI, reduced motion, separate music/effects levels, non-color gate labels, pause anywhere in local play and adjustable game speed for solo accessibility. Current slice supports keyboard/pointer, labeled controls, silent-by-default audio and pause; it is not a screen-reader-accessible action game.
+Full release targets: remappable controls, large UI, reduced motion, separate music/effects levels, non-color gate labels, pause anywhere in local play and adjustable game speed for solo accessibility. Current slice supports keyboard/pointer, labeled controls, separate Music and SFX toggles and pause; it is not a screen-reader-accessible action game.
 
 ## 9. Technical plan
 Current: static HTML/CSS, ES modules, vendored Three.js, WebGL renderer, delta-time game loop with a capped frame step, DOM HUD and browser-local best score. Rendering resources are shared for primitive geometry/materials; removed gate textures are disposed. No server is required.
